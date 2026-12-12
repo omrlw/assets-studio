@@ -1,2 +1,2 @@
 * text=auto
-cli.js text eol=lf
+server.js text eol=lf

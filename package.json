@@ -12,7 +12,7 @@
   "homepage": "https://github.com/omrlw/assets-studio#readme",
   "keywords": ["design", "ai-agents", "svg", "canvas", "webgl", "live-preview"],
   "engines": { "node": ">=22.13.0" },
-  "bin": { "assets-studio": "cli.js" },
-  "files": ["cli.js", "server.js", "index.html", "studio.css", "studio.js", "svg-export.js", "zip.js"],
-  "scripts": { "test": "node --test" }
+  "bin": { "assets-studio": "server.js" },
+  "files": ["server.js", "index.html", "studio.css", "studio.js", "svg-export.js", "zip.js"],
+  "scripts": { "test": "node --test .github/test.js" }
 }

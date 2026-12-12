@@ -27,12 +27,17 @@ test('packed CLI runs outside the project it watches', { timeout: 45000 }, async
   execFileSync('tar', ['-xzf', join(root, archive), '-C', root]);
   const pkg = join(root, 'package');
   assert.deepEqual(readdirSync(pkg).sort(), [
-    'LICENSE', 'README.md', 'cli.js', 'index.html', 'package.json', 'server.js',
+    'LICENSE', 'README.md', 'index.html', 'package.json', 'server.js',
     'studio.css', 'studio.js', 'svg-export.js', 'zip.js'
   ]);
 
+  const bin = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).bin['assets-studio'];
+  const entry = join(pkg, bin);
+  assert.match(execFileSync(process.execPath, [entry, '--help'], { cwd, encoding: 'utf8' }), /Default folder: \.\/assets\/studio/);
+  assert.deepEqual(readdirSync(cwd), []);
+
   async function start(args) {
-    const child = spawn(process.execPath, [join(pkg, 'cli.js'), '--no-open', ...args], { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, [entry, '--no-open', ...args], { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
     children.push(child);
     for await (const line of createInterface({ input: child.stdout })) {
       const url = line.match(/http:\/\/127\.0\.0\.1:\d+\/assets-studio\//)?.[0];

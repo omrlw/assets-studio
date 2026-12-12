@@ -4,66 +4,43 @@
   <strong>Chat is the editor. Assets Studio is the canvas. Files are the source of truth.</strong>
 </p>
 
-Ask your coding agent for a few variations. Try them side by side in your browser, refine the one you like in chat, then take the original code into your project.
+Ask your coding agent for a few variations. Assets Studio watches a folder in your project and updates the canvas as each SVG or HTML file is saved. Try the designs side by side, refine one in chat and use the file anywhere.
 
-## See it in action
-
-![Three buttons appear as HTML files are saved. The day switch, heart and send button respond to clicks. A color edit appears live, then all three originals are downloaded as a ZIP.](docs/workflow.gif)
+![Three interactive buttons appear on the canvas, update on save and download together as a ZIP.](.github/workflow.gif)
 
 ## Get started
 
-Open your project in Codex, Claude Code, Cursor or another agent that can write files and run commands. You’ll need [Node.js](https://nodejs.org/) 22.13 or later with npm, and internet access for the first download.
-
-### Ask your AI
-
-```text
-Start Assets Studio from this project’s root and keep it running.
-Run this command:
-npx https://github.com/omrlw/assets-studio/releases/download/v1.0.0/assets-studio-1.0.0.tgz
-
-Create three interactive buttons in assets/studio/ — a day/night
-switch, a heart that counts likes, and a Send button that launches
-a paper plane. Save each as one standalone HTML file with an English
-filename, an early <title>, inline CSS and native JavaScript.
-Only write the three designs. Leave the rest of my project untouched.
-```
-
-### Or run it yourself
+**Run this in your project root** with [Node.js](https://nodejs.org/) 22.13+ and npm.
 
 ```sh
 npx https://github.com/omrlw/assets-studio/releases/download/v1.0.0/assets-studio-1.0.0.tgz
 ```
 
-The browser opens automatically. Save an SVG or HTML file in `assets/studio/` to see it appear. Press Ctrl+C in the terminal to stop the viewer.
+The viewer opens in your browser and creates `assets/studio/` if needed. Leave the terminal running while you design. Press Ctrl+C to stop.
 
-## Why Assets Studio?
+**Ask your coding agent** to recreate the demo.
 
-- **Native** — Draw with SVG, compose with HTML and CSS, or build a shader in WebGL.
-- **Instant** — See each saved change without reloading the page.
-- **Private** — The viewer runs locally with zero AI calls or telemetry.
-- **Lightweight** — Zero runtime dependencies and no build step.
-- **Portable** — Every design is a standalone file you can edit, version and reuse.
+```text
+Create a day/night switch, a like button and an animated Send button.
+Save each as standalone HTML in assets/studio/. Only write files.
+```
 
-## What can you create?
+Try the buttons, then ask in chat, “Make the Send button blue.” The canvas updates on save.
 
-![A dancing character, a day and night switch, a boarding pass, a spinning record, a stereo oscilloscope and a glass prism](docs/gallery.png)
+## Use what you make
 
-Explore the source for [Beat](assets/07-Ink-Crew/01-Beat.svg), [Daylight](assets/06-Actions/01-Daylight.html), [Boarding](assets/00-components/Boarding.html), [Solar Radio](assets/04-Sound/01-Side-A.html), [Scope](assets/04-Sound/Scope.html) and [Glass prism](assets/04-Sound/glass-prism.html).
+- **Download** the original file or select several to get a ZIP.
+- **Copy** the source into your project, or copy an SVG and paste it into Figma.
+- **Export** a PNG or a compatible SVG from the arrow beside **Copy**.
 
-## How it works
+## Native by design
 
-**Prompt → Files → Canvas → Export**
+Use SVG for vectors, HTML and CSS for layouts, or JavaScript, Canvas and WebGL for interactions and shaders. The viewer runs locally on Node.js with no runtime dependencies or build step. It makes no AI calls and sends no telemetry.
 
-Your agent writes files. Assets Studio watches the folder and previews the results. Copy the source, export a PNG, bring compatible vectors into Figma, or download a selection as a ZIP.
+Only preview HTML you trust. Scripts run automatically.
 
-## Learn more
+![A dancing character, a day and night switch, a boarding pass, a record player, an oscilloscope and a glass prism.](.github/gallery.png)
 
-[Read the user guide](docs/guide.md) for custom folders, shortcuts, export options and local execution. Only preview HTML you trust. Scripts run automatically.
+Explore the files for [Beat](assets/07-Ink-Crew/01-Beat.svg), [Daylight](assets/06-Actions/01-Daylight.html), [Boarding](assets/00-components/Boarding.html), [Side A](assets/04-Sound/01-Side-A.html), [Scope](assets/04-Sound/Scope.html) and [Glass prism](assets/04-Sound/glass-prism.html). To try them locally, run `node server.js` from a clone of this repository and open the printed URL.
 
-## Support Assets Studio
-
-Assets Studio is free and open source. If it helps you create something beautiful, [star the project on GitHub](https://github.com/omrlw/assets-studio) and share what you made.
-
-## License
-
-[MIT](LICENSE) © 2026 omrlw.
+[MIT License](LICENSE) © 2026 omrlw

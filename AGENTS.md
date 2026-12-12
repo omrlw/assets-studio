@@ -1,9 +1,9 @@
 # Assets Studio
 
-For design requests, work directly in `assets/` or the specified watched folder. Skip viewer source code and documentation unless the task requires them.
+For design requests, write directly to `assets/` or the specified folder. Skip viewer code and docs unless needed.
 
-Save each variant as one self-contained SVG or HTML file. Use English filenames and include `<title>` within the first 16 KiB.
+Save one self-contained file per variant. Use English filenames and a `<title>` within the first 16 KiB.
 
-Use SVG with a `viewBox` or responsive HTML with inline CSS and optional JavaScript, Canvas 2D, WebGL or WebGL2. Preserve transparency where appropriate.
+Use SVG with a `viewBox` or responsive HTML with inline CSS and optional JavaScript, Canvas or WebGL. Preserve transparency where appropriate.
 
-Return the path to each file.
+Return the paths. Leave visual review to the user. Skip the viewer, browser and desktop tools unless explicitly requested.

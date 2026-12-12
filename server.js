@@ -1,19 +1,45 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { copyFile, link, lstat, mkdir, open, readdir, realpath, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { basename, dirname, extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { parseArgs } from 'node:util';
+
+let directory, prefix, openBrowser;
+try {
+  // Only the source checkout includes the example gallery.
+  const examples = join(import.meta.dirname, 'assets');
+  const fromSource = fs.existsSync(examples);
+  const defaultFolder = fromSource ? 'assets' : 'assets/studio';
+  const usage = `Usage: ${fromSource ? 'node server.js' : 'assets-studio'} [folder] [--no-open]\nDefault folder: ./${defaultFolder}`;
+  const { values, positionals } = parseArgs({
+    options: { 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+    allowPositionals: true
+  });
+  if (values.help) {
+    console.log(usage);
+    process.exit(0);
+  }
+  if (positionals.length > 1 || positionals[0] === '') throw Error(usage);
+  const folder = positionals[0] ?? defaultFolder;
+  const root = fromSource && !positionals.length ? examples : folder;
+  await mkdir(root, { recursive: true });
+  directory = await realpath(root);
+  prefix = folder.replaceAll(sep, '/').replace(/\/?$/, '/');
+  openBrowser = !fromSource && !values['no-open'];
+} catch (error) {
+  console.error('Assets Studio · ' + error.message);
+  process.exit(1);
+}
 
 const base = '/assets-studio/';
 const host = '127.0.0.1';
 const port = Number(process.env.ASSETS_STUDIO_PORT ?? 59521);
 const fileBase = base + 'files/';
-const root = process.argv[2] ?? join(import.meta.dirname, 'assets');
-fs.mkdirSync(root, { recursive: true });
-const directory = await realpath(root);
 const trash = join(directory, '.trash');
-const prefix = (process.argv[2] ?? 'assets').replaceAll(sep, '/').replace(/\/?$/, '/');
 const mime = { svg: 'image/svg+xml', html: 'text/html', js: 'text/javascript', css: 'text/css' };
 const pages = new Map([[base, 'index.html']]);
 for (const name of ['studio.css', 'studio.js', 'svg-export.js', 'zip.js']) pages.set(base + name, name);
@@ -678,8 +704,16 @@ server.on('error', error => {
   if (error.code !== 'EADDRINUSE' || process.env.ASSETS_STUDIO_PORT) throw error;
   server.listen(0, host);
 });
-export const url = await new Promise(resolve => {
-  server.listen(port, host, () => resolve(`http://${host}:${server.address().port}${base}`));
+server.listen(port, host, () => {
+  const url = `http://${host}:${server.address().port}${base}`;
+  console.log(directory);
+  console.log(`Assets Studio · ${url}`);
+  if (!openBrowser) return;
+  const [command, ...args] = process.platform === 'win32' ? ['rundll32.exe', 'url.dll,FileProtocolHandler']
+    : [process.platform === 'darwin' ? 'open' : 'xdg-open'];
+  const browser = spawn(command, [...args, url], { stdio: 'ignore', windowsHide: true, detached: true });
+  const fallback = () => console.warn('Open the URL above in your browser.');
+  browser.on('error', fallback);
+  browser.on('exit', code => { if (code) fallback(); });
+  browser.unref();
 });
-console.log(directory);
-console.log(`Assets Studio · ${url}`);
