@@ -79,9 +79,9 @@ button svg, .search svg {
   align-items: stretch;
   padding: 8px;
 }
-.brand { flex: none; padding: 5px 36px 5px 7px; gap: 6px; }
-.brand > svg { width: 22px; height: 22px; }
-.brand h1 { font-size: 14px; font-weight: 600; letter-spacing: -.015em; }
+.brand { flex: none; padding: 5px 36px 5px 7px; gap: 8px; }
+.brand > svg { width: 23px; height: 23px; }
+.brand h1 { font-size: 15px; font-weight: 650; letter-spacing: -.03em; }
 .search {
   gap: 8px;
   padding: 0 9px 0 10px;
@@ -329,7 +329,18 @@ nav [data-folder].destination { color: var(--blue); background: #deebff; box-sha
 
 /* Only the design scrolls in Preview. Zoom and Space-drag still use scrollTo. */
 .expanded #viewport { overflow: hidden; }
-.expanded #gallery { display: block; width: var(--view-width); height: var(--view-height); padding: 0 max(60px, 7cqw) 16px; }
+.expanded #gallery {
+  --gutter: max(60px, 7cqw);
+  display: block;
+  width: var(--view-width);
+  height: var(--view-height);
+  padding: 0 var(--gutter) 16px;
+}
+@container (width > 680px) {
+  .expanded #sidebar:not([hidden]) ~ #viewport #gallery {
+    padding-left: calc(var(--sidebar-width) + var(--margin) + var(--gutter));
+  }
+}
 .expanded .tile:has(> [aria-pressed=false]), .expanded .caption, main:not(.expanded) #stepper { display: none; }
 .expanded .tile { height: 100%; cursor: default; }
 .expanded .tile .art { height: 100%; outline: none; }

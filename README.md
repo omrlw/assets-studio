@@ -4,9 +4,9 @@
   <strong>Chat is the editor. Assets Studio is the canvas. Files are the source of truth.</strong>
 </p>
 
-Ask your coding agent for a few variations. Assets Studio watches a folder in your project and updates the canvas as each SVG or HTML file is saved. Try the designs side by side, refine one in chat and use the file anywhere.
+Assets Studio is a local canvas for SVG and HTML. Your coding agent writes files in your project. You try them side by side in the browser and ask for edits in chat. Each save updates the canvas.
 
-![Three interactive buttons appear on the canvas, update on save and download together as a ZIP.](.github/workflow.gif)
+![Assets Studio showing nine designs. A user tries three buttons, previews the updated blue Send button and downloads its HTML.](.github/workflow.gif)
 
 ## Get started
 
@@ -18,20 +18,24 @@ npx https://github.com/omrlw/assets-studio/releases/download/v1.0.0/assets-studi
 
 The viewer opens in your browser and creates `assets/studio/` if needed. Leave the terminal running while you design. Press Ctrl+C to stop.
 
-**Ask your coding agent** to recreate the demo.
+**Ask your coding agent** for the three buttons in the demo.
 
 ```text
 Create a day/night switch, a like button and an animated Send button.
 Save each as standalone HTML in assets/studio/. Only write files.
 ```
 
-Try the buttons, then ask in chat, “Make the Send button blue.” The canvas updates on save.
+Try the buttons, then ask in chat, “Make the Send button blue.”
 
-## Use what you make
+## Preview and export
+
+Select a design and click **Preview**. Use ← and → to compare designs, then press Esc to return to the canvas.
+
+![The Beat illustration in Assets Studio with the SVG and PNG export options open.](.github/gallery.png)
 
 - **Download** the original file or select several to get a ZIP.
 - **Copy** the source into your project, or copy an SVG and paste it into Figma.
-- **Export** a PNG or a compatible SVG from the arrow beside **Copy**.
+- Open the arrow beside **Copy** to export a PNG or, for compatible designs, an SVG.
 
 ## Native by design
 
@@ -39,8 +43,6 @@ Use SVG for vectors, HTML and CSS for layouts, or JavaScript, Canvas and WebGL f
 
 Only preview HTML you trust. Scripts run automatically.
 
-![A dancing character, a day and night switch, a boarding pass, a record player, an oscilloscope and a glass prism.](.github/gallery.png)
-
-Explore the files for [Beat](assets/07-Ink-Crew/01-Beat.svg), [Daylight](assets/06-Actions/01-Daylight.html), [Boarding](assets/00-components/Boarding.html), [Side A](assets/04-Sound/01-Side-A.html), [Scope](assets/04-Sound/Scope.html) and [Glass prism](assets/04-Sound/glass-prism.html). To try them locally, run `node server.js` from a clone of this repository and open the printed URL.
+Explore [Daylight](assets/06-Actions/01-Daylight.html), [Love](assets/00-components/02-Love.html), [Takeoff](assets/06-Actions/03-Takeoff.html), [Side A](assets/04-Sound/01-Side-A.html), [Beat](assets/07-Ink-Crew/01-Beat.svg) and [Glass prism](assets/04-Sound/glass-prism.html). To try the examples locally, run `node server.js` from a clone of this repository and open the printed URL.
 
 [MIT License](LICENSE) © 2026 omrlw
