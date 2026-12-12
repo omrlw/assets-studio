@@ -16,6 +16,7 @@ const trashButton = $('[data-folder=".trash"]');
 const guide = $('dialog');
 const svgExport = $('#svg-export');
 const formats = $('#formats-list');
+const supportLinks = $('#support-links');
 const downloadButton = $('#download');
 const emptyTrash = $('#empty-trash');
 const deletedFolders = $('#deleted-folders');
@@ -1244,7 +1245,8 @@ window.onblur = () => {
 
 document.onkeydown = event => {
   const { key, code, target, shiftKey } = event;
-  if (guide.open || svgExport.open || formats.matches(':popover-open') || event.isComposing || event.altKey ||
+  if (guide.open || svgExport.open || formats.matches(':popover-open') || supportLinks.matches(':popover-open') ||
+      event.isComposing || event.altKey || (code === 'Space' && target.id === 'support') ||
       target.isContentEditable || target.matches('input:not([type=radio]), textarea, select')) return;
   const command = event.ctrlKey || event.metaKey;
   const letter = key.toLowerCase();

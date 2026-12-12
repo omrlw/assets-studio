@@ -42,7 +42,7 @@ button, .tools input {
 button:enabled:not(.caption):hover, .tools input:hover { background-color: var(--wash); }
 button:disabled { cursor: default; opacity: .5; }
 :focus-visible, .tools :checked::before { outline: 2px solid var(--blue); outline-offset: 2px; }
-button svg, .search svg {
+button svg, .search svg, #support-links svg {
   flex: none;
   width: 17px;
   height: 17px;
@@ -126,7 +126,7 @@ nav button[aria-pressed=true] { color: #075bd5; background: #eaf2ff; font-weight
 #sidebar button[aria-pressed=true]:hover { background: #deebff; }
 #sidebar button[aria-pressed=true]:active { background: #d4e6ff; }
 #folders .collection { margin-block: 2px; }
-#menu[aria-expanded=true], #new-folder, #help, .copy-path, .remove-folder {
+#menu[aria-expanded=true], #new-folder, .status button, .copy-path, .remove-folder {
   justify-content: center;
   padding: 0;
   width: 28px;
@@ -156,6 +156,27 @@ nav h2, .status, form { justify-content: space-between; }
 #connection { gap: 13px; }
 #connection::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #cf8108; }
 #connection.online::before { background: var(--blue); }
+#support { margin-left: auto; margin-right: 4px; }
+#support:hover, #support:has(+ :popover-open) { color: var(--blue); }
+#support-links {
+  inset: auto auto calc(var(--margin) + 48px) calc(var(--margin) + 8px);
+  width: calc(var(--sidebar-width) - 16px);
+  color: var(--ink);
+  font-size: 13px;
+}
+#support-links a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+#support-links a::after { content: '↗'; margin-left: auto; color: var(--muted); }
+#support-links a:is(:hover, :focus-visible) { background: var(--wash); color: var(--blue); }
 
 /* Reserve space beside the floating sidebar without resizing the canvas. */
 main {
@@ -207,17 +228,16 @@ hr { width: 1px; height: 20px; margin: 0 5px; border: none; background: var(--li
 #copy:disabled, #formats:disabled, #download:disabled { opacity: 1; color: var(--muted); }
 #copy:disabled, #formats:disabled { background: var(--wash); }
 #formats:disabled { border-color: var(--line); }
-#formats-list {
+#formats-list { inset: 66px 16px auto auto; width: 198px; }
+.panel[popover] {
   display: none;
-  inset: 66px 16px auto auto;
   margin: 0;
-  width: 198px;
   border: 0;
   color: var(--ink);
   box-shadow: 0 0 0 1px #131d3712, 0 8px 28px #131d371a;
 }
-#formats-list:popover-open { display: block; }
-#formats-list h2 { color: var(--muted); font-size: 12px; font-weight: 500; padding: 6px 10px; }
+.panel:popover-open { display: block; }
+.panel[popover] h2 { color: var(--muted); font-size: 12px; font-weight: 500; padding: 6px 10px; }
 #formats-list button:first-child { flex: 1; padding: 0 10px; justify-content: start; gap: 10px; }
 #formats-list button:disabled { text-decoration: line-through; }
 #formats-list svg { color: var(--muted); width: 16px; }

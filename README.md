@@ -1,10 +1,16 @@
 ![Assets Studio — The local design canvas for AI coding agents](assets/02-Actions/Banner.svg)
 
 <p align="center">
+  <a href="https://github.com/sponsors/omrlw"><img src=".github/github-sponsors.svg" alt="Support Assets Studio on GitHub Sponsors" width="164" height="36"></a>
+  &nbsp;
+  <a href="https://ko-fi.com/omrlw"><img src=".github/ko-fi.svg" alt="Support Assets Studio on Ko-fi" width="92" height="36"></a>
+</p>
+
+<p align="center">
   <strong>Chat is the editor. Assets Studio is the canvas. Files are the source of truth.</strong>
 </p>
 
-Ask your agent for variations. Try them side by side in your browser, then refine your favorite in chat. The local canvas updates on every save.
+Assets Studio is a local design canvas for AI coding agents. Preview SVG graphics and interactive HTML components side by side in your browser. Refine them in chat and see each change on save.
 
 ![Testing three buttons, turning Send blue and downloading its HTML in Assets Studio.](.github/workflow.gif)
 
@@ -34,7 +40,9 @@ landing/
     └── assets/         Your designs, empty at first
 ```
 
-You or your agent can save SVG and HTML files directly in `assets-studio/assets/`.
+**Design in chat** · Add “in Assets Studio” to your request and point your agent to the canvas folder.
+
+> Design three pricing card variations in Assets Studio. Save each as a standalone HTML file in `assets-studio/assets/`.
 
 ## Preview and export
 
@@ -66,5 +74,9 @@ Only preview HTML you trust. Scripts run automatically.
 Try the examples in a clone with `node server.js`. Open the printed URL.
 
 [Daylight](assets/02-Actions/01-Daylight.html) · [Love](assets/00-components/02-Love.html) · [Takeoff](assets/02-Actions/03-Takeoff.html) · [Side A](assets/01-Sound/01-Side-A.html) · [Beat](assets/03-Ink-Crew/01-Beat.svg) · [Mixtape](assets/01-Sound/02-Mixtape.html)
+
+## Support Assets Studio
+
+Help keep Assets Studio free and independently developed. [Sponsor on GitHub](https://github.com/sponsors/omrlw) or [buy me a coffee on Ko-fi](https://ko-fi.com/omrlw).
 
 [MIT License](LICENSE) © 2026 omrlw

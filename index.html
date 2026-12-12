@@ -11,6 +11,7 @@
 <body>
   <svg hidden aria-hidden="true">
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21C9 18.5 2 14 2 8.5A5.5 5.5 0 0 1 12 5.3a5.5 5.5 0 0 1 10 3.2C22 14 15 18.5 12 21Z"/></symbol>
     <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
     <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13m-9 4v7m4-7v7"/></symbol>
     <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
@@ -64,6 +65,18 @@
       </nav>
       <div class="status">
         <span id="connection" role="status">Connecting…</span>
+        <button id="support" title="Support Assets Studio" aria-label="Support Assets Studio" popovertarget="support-links">
+          <svg aria-hidden="true"><use href="#heart"/></svg>
+        </button>
+        <div id="support-links" class="panel" popover role="group" aria-labelledby="support-title">
+          <h2 id="support-title">Support Assets Studio</h2>
+          <a href="https://github.com/sponsors/omrlw" target="_blank" rel="noopener noreferrer">
+            <svg aria-hidden="true"><use href="#heart"/></svg>GitHub Sponsors
+          </a>
+          <a href="https://ko-fi.com/omrlw" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 9h1.5a3 3 0 0 1 0 6H17M6 3v2m4-2v2m4-2v2"/></svg>Ko-fi
+          </a>
+        </div>
         <button id="help" title="Quick guide" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.3c-1.3 1-2 1.1-2 2.7m0 3v.1"/></svg></button>
       </div>
     </aside>
