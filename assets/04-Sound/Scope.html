@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scope</title>
+<style>
+  body { margin: 0; height: 100dvh; display: grid; place-items: center; }
+  canvas { width: min(77vw, 121vh); aspect-ratio: 1.6; background: #092322; border-radius: 9% / 14%; }
+</style>
+<canvas aria-label="Stereo oscilloscope. Move the pointer to shift the phase."></canvas>
+<script>
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  function draw(phase = .56) {
+    ctx.setTransform(canvas.width / 480, 0, 0, canvas.height / 300, 240 * canvas.width / 480, canvas.height / 2);
+    ctx.clearRect(-240, -150, 480, 300);
+    ctx.fillStyle = '#305951';
+    for (let x = -220; x <= 220; x += 20) {
+      for (let y = -120; y <= 120; y += 20) ctx.fillRect(x, y, 2, 2);
+    }
+    ctx.lineWidth = 1.4;
+    for (let n = 0; n < 32; n++) {
+      ctx.strokeStyle = `hsl(${116 + n * 2} 98% 70% / .64)`;
+      ctx.beginPath();
+      for (let i = 0; i <= 600; i++) {
+        const t = i * Math.PI / 300;
+        ctx.lineTo((195 - n) * Math.sin(2*t + phase + n*.014), (90 + n) * Math.cos(3*t));
+      }
+      ctx.stroke();
+    }
+  }
+  new ResizeObserver(() => {
+    canvas.width = Math.min(1440, canvas.clientWidth * devicePixelRatio);
+    canvas.height = canvas.width / 1.6;
+    draw();
+  }).observe(canvas);
+  canvas.onpointermove = event => draw(3 * event.offsetX / canvas.clientWidth);
+  canvas.onpointerleave = () => draw();
+</script>
+</html>

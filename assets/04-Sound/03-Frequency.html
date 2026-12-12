@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frequency</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;place-items:center;font: min(.234vw,.342vh,1.55px) Arial,sans-serif;color:#18181a}
+button,article{position:relative;border:0;padding:0;font:inherit;color:inherit;box-shadow:0 15em 28em -16em #17112650,inset 0 1em 1em #ffffff60}
+button{cursor:pointer;transition:scale .28s;touch-action:manipulation}
+button:hover{scale:1.035}
+button:active{scale:.96}
+button:focus-visible{outline:3em solid #527cff;outline-offset:5em}
+svg{display:block;width:100%;height:100%}
+i{display:block;position:absolute}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes float{to{transform:translateY(-5em)}}
+
+button{width:324em;border-radius:28em;background:#131e1d;color:#baff87;text-align:left;padding:23em 25em}
+header,section{display:flex;align-items:center;justify-content:space-between}
+b{font:bold 31em Arial;letter-spacing:-.06em}
+small{font:bold 12em monospace;letter-spacing:.1em}
+section{height:84em;margin:10em 0}
+i{position:relative;width:6em;height:var(--h);border-radius:5em;background:linear-gradient(#cfff84,#55e5b6);animation:beat .74s ease-in-out infinite alternate;animation-delay:calc(var(--n)*-.19s)}
+@keyframes beat{to{transform:scaleY(.24)}}
+span{width:31em;height:31em;border-radius:50%;background:#bcff90;display:grid;place-items:center}
+span:before{content:'';width:4em;height:12em;border-inline:4em solid #152321}
+[aria-pressed=true] span:before{border:6em solid transparent;border-left:10em solid #152321;width:0;height:0;translate:4em}
+button[aria-pressed=true] *{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<button aria-label="Pause visualizer" aria-pressed="false"><header><b>96.4 FM</b><span></span></header><section><i style="--n:0;--h:32em"></i><i style="--n:1;--h:10em"></i><i style="--n:2;--h:51em"></i><i style="--n:3;--h:40em"></i><i style="--n:4;--h:74em"></i><i style="--n:5;--h:52em"></i><i style="--n:6;--h:62em"></i><i style="--n:7;--h:29em"></i><i style="--n:8;--h:29em"></i><i style="--n:9;--h:14em"></i><i style="--n:10;--h:26em"></i><i style="--n:11;--h:37em"></i><i style="--n:12;--h:51em"></i><i style="--n:13;--h:67em"></i><i style="--n:14;--h:57em"></i><i style="--n:15;--h:59em"></i><i style="--n:16;--h:27em"></i><i style="--n:17;--h:33em"></i><i style="--n:18;--h:6em"></i><i style="--n:19;--h:37em"></i><i style="--n:20;--h:25em"></i><i style="--n:21;--h:67em"></i><i style="--n:22;--h:49em"></i><i style="--n:23;--h:76em"></i><i style="--n:24;--h:38em"></i><i style="--n:25;--h:49em"></i><i style="--n:26;--h:11em"></i><i style="--n:27;--h:29em"></i><i style="--n:28;--h:15em"></i></section><header><small>WAVE RADIO</small><small>STEREO</small></header></button>
+<script>
+const button=document.querySelector('button')
+button.onclick=()=>button.setAttribute('aria-pressed',button.getAttribute('aria-pressed')!=='true')
+</script>
+</body></html>

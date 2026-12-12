@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 520" role="img">
+<title>Beat · Lost in the music</title>
+<style>
+.ink{fill:#201d28}.paper{fill:#fff8e6}.pop{fill:#b6a0ff}.pink{fill:#ff947c}.line{fill:none}.fine{stroke-width:2.6}.bold{stroke-width:7}.solid{stroke:none}
+@media (prefers-reduced-motion: no-preference) {
+.groove{transform-origin:208px 370px;animation:bounce .62s ease-in-out infinite}
+.nod{transform-origin:220px 178px;animation:nod .62s .055s ease-in-out infinite}
+.wave{transform-origin:115px 241px;animation:swing 1.24s ease-in-out infinite}
+.cord{transform-origin:218px 201px;animation:swing .62s -.2s ease-in-out infinite}
+.kick{transform-origin:347px 387px;animation:tap .62s ease-in-out infinite}
+.note,.flash{transform-box:fill-box;transform-origin:center}
+.note{animation:float 2.48s ease-in-out infinite}
+.flash{animation:shine 1.24s ease-in-out infinite}
+.second{animation-delay:-.62s}
+@keyframes bounce{42%{transform:translateY(9px) rotate(-2deg)}}
+@keyframes nod{45%{transform:translateY(4px) rotate(-8deg)}85%{transform:rotate(2deg)}}
+@keyframes swing{25%{transform:rotate(-9deg)}75%{transform:rotate(9deg)}}
+@keyframes tap{47%{transform:translate(-3px,6px) rotate(15deg)}}
+@keyframes float{0%,100%{transform:translateY(9px) rotate(-8deg);opacity:.45}50%{transform:translateY(-14px) rotate(8deg);opacity:1}}
+@keyframes shine{50%{transform:scale(.42) rotate(35deg);opacity:.4}}
+}
+</style>
+<defs>
+<g id="spark"><path d="M0-21Q2-3 15 0Q3 2 0 20Q-3 3-16 0Q-3-3 0-21Z"/></g>
+<g id="shoe">
+<path class="paper" d="M-19-26Q-10-31 14-24L20-14Q60-22 66 3Q71 16 60 20Q40 26-19 20Q-28 18-24 3Z"/>
+<path class="line fine" d="M-23 10Q31 16 66 8M37 10Q36-5 49-12M-19-20Q-3-10 16-20M-20-7L-10-3-9 9"/>
+<path class="ink solid" d="M-3-4L8 0 29-6Q3 13-3-4"/>
+<path class="line" d="M15-15L21-8M25-15L30-9"/>
+<path class="line fine" d="M-14 16v4m8-4v4m8-3v4m8-4v4m8-4v4m8-4v4"/>
+</g>
+<g id="bloom">
+<path d="M-8-10C-18-34 13-34 8-11C24-29 37 0 13 2C37 12 12 33 6 12C9 36-21 26-10 9C-31 23-36-9-13-5C-33-18-12-29-8-10Z"/>
+<circle class="paper" r="10"/><path class="line fine" d="M-3-4v3m6-3v3M-4 3q4 5 8-1"/>
+</g>
+</defs>
+<g stroke="#201d28" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="#fff8e6">
+<path class="ink solid" d="M68 469q57-11 185-7t154 9q-27 9-168 6T68 469"/>
+<path class="line fine" d="M66 480l102 3m-24 5 44-2m125-5 48 1"/>
+<!-- Swinging legs -->
+<path d="M283 357l51 48 27-27-53-58M164 369l-29 67 34 7 35-58"/>
+<path class="pop fine" d="M139 422l32 8 4-8-32-9ZM320 391l27-26-6-6-27 26Z"/>
+<use href="#shoe" transform="translate(146 447) scale(-1.18 1.1)"/>
+<g class="kick">
+<use href="#shoe" transform="translate(351 391) rotate(-61) scale(-1.08 1.1)"/>
+</g>
+<g class="groove">
+<path class="ink" d="M182 276q39-13 111-2 7 21 4 38l36 34q-15 42-48 47l-51-48-37 62q-36 0-62-25l35-65Z"/>
+<path d="M233 345l-14-16m-61 45 37 18m77-14q28-12 44-38m-51-30 18 18m-86 14-17 22" fill="none" stroke="#fff8e6" stroke-width="3"/>
+<!-- Hands -->
+<g class="wave">
+<path d="M104 246q-18-5-21-20-1-7 6-5l8 6-9-26q-1-10 7-7l12 22 4-30q3-8 9-3l1 32q20 1 14 20l-9 14Z"/>
+<path class="line fine" d="M122 215q-21-4-18 6l12 6q-8 0-6 11"/>
+</g>
+<path d="M341 290q5 21 17 21 6 0 2-12 15 17 21 5 15-2 7-21l-16-15Z"/>
+<path class="line fine" d="M380 303l-8-10m15 3-6-9"/>
+<!-- Oversized hoodie -->
+<path class="pop" d="M197 175q-26 8-39 48l-17 30-8-20q-20 0-39 15l7 16q-11 6-3 23 11 32 37 35 17 1 34-19-2 14 14 14 64 13 120-14l-5-22q14 27 39 13l7 10q29-11 38-32l-15-10q2-12-29-31-21-14-44-46l-29-12Z"/>
+<path class="line" d="M169 304l12-64m117 41-10-45m-147 17 6 17m-46-6 11-5m225 35q17-9 30-32M173 292q55 13 124-10"/>
+<path class="fine line" d="M182 300l-1 10m9-9-1 11m9-9v10m86-23 2 11m5-13 2 10M103 248l6 9m1-13 5 10m3-13 4 10m222 42 4 5m2-9 5 5m1-10 6 5m-44-31 16 14m-193 25-11 8"/>
+<path class="pop" d="M219 175q-8-15 17-25 60-30 76 8 21 39-64 56-38-8-29-39Z"/>
+<g class="cord">
+<path class="line" d="M216 196q-15 18-12 54m23-46q-6 16-4 33"/>
+<path class="ink" d="M202 246l3 9m17-21 2 7"/>
+</g>
+<g transform="translate(263 246) rotate(-12)"><use href="#bloom" class="paper"/><circle class="pink" r="9"/><path class="fine line" d="M-3-4v2m6-2v2M-4 2q4 5 8 0"/></g>
+<!-- Head -->
+<g class="nod">
+<g transform="rotate(-10 221 129)">
+<path class="ink" d="M155 116q-23-17-8-34-3-17 19-17 12-27 35-13 18-24 38-4 31-8 36 12 26-1 21 21 20 14 4 33 19 26-6 37-4 29-35 21l-96-39Z"/>
+<path d="M159 101q22 9 39-15 1 22 41 23l17 47-10 28q-36 30-66-2-29-12-24-43-27-3-1-22Z"/>
+<path class="ink solid" d="M153 105q-15-29 14-32l64-4 16 55-11 11q-11 1-15-25-25 0-26-17-18 19-42 12Z"/>
+<path class="line" d="M164 122q6 8 12-1m13-3q6 9 13-1m-23 35q12 13 29-5"/>
+<ellipse class="pink solid" cx="211" cy="134" rx="11" ry="6"/>
+<path class="pop" d="M174 61q16-39 68-25 45 11 40 78l-17 1q4-74-61-66Z"/>
+<rect class="ink" x="239" y="101" width="57" height="64" rx="26"/>
+<ellipse class="pop" cx="271" cy="132" rx="24" ry="31"/>
+<path class="ink fine" d="M273 113l-14 21 11-2-3 18 16-24-11 2Z"/>
+<path class="fine line" d="M249 135q-23 86 10 85 19 0 15-20"/>
+</g>
+</g>
+</g>
+<!-- Beat marks -->
+<g class="note">
+<path class="ink" d="M85 137l-5-48 39-17 5 47-6 3-5-34-26 11 4 37Z"/>
+<g class="ink solid" transform="rotate(-21 100 131)"><ellipse cx="78" cy="133" rx="13" ry="9"/><ellipse cx="114" cy="129" rx="13" ry="9"/></g>
+</g>
+<g class="note second">
+<path class="ink" d="M353 139l8-44q3 12 18 18l-2 9-13-8-5 27Z"/><ellipse class="ink" cx="348" cy="142" rx="11" ry="7" transform="rotate(-20 348 142)"/>
+</g>
+<g class="flash">
+<use href="#spark" class="pink" transform="translate(395 199) scale(.79)"/>
+</g>
+<g class="flash second">
+<use href="#spark" class="pop" transform="translate(84 352)"/>
+</g>
+<path class="line" d="M72 285l-8-16m18 25-1-3m239-215 8-12m2 23 14-7M392 371l16-10m-11 25 18-5"/>
+</g>
+</svg>

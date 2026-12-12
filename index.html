@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assets Studio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="studio.css">
+  <script src="studio.js" defer></script>
+</head>
+<body>
+  <svg hidden aria-hidden="true">
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+    <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13m-9 4v7m4-7v7"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="vector" viewBox="0 0 24 24"><path d="m3 3 14 4 2 8-4 4-8-2ZM3 3l7 7m3 10 7-7"/><circle cx="11.5" cy="11.5" r="2"/></symbol>
+  </svg>
+  <template id="asset">
+    <div class="tile">
+      <button class="caption" title="Drag to move · Double-click to rename (F2)" aria-pressed="false"><svg aria-hidden="true"><use/></svg><span></span></button>
+      <div class="art"></div>
+    </div>
+  </template>
+  <template id="html"><iframe sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe></template>
+  <template id="svg"><img alt="" decoding="async"></template>
+  <template id="collection">
+    <div class="collection">
+      <button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span></span><small></small></button>
+      <button class="copy-path"><svg aria-hidden="true"><use href="#copy-icon"/></svg></button>
+      <button class="remove-folder"><svg aria-hidden="true"><use href="#bin"/></svg></button>
+    </div>
+  </template>
+  <main>
+    <button id="menu" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/><path d="m16.5 9-3 3 3 3"/></svg>
+    </button>
+    <aside id="sidebar" class="panel" aria-label="Asset library">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#10141c"/>
+          <path fill="#fff" d="M5 10.5 16 5l11 5.5L16 16z"/>
+          <path fill="#87cfff" d="M5 12.5 16 18l11-5.5V16l-11 5.5L5 16z"/>
+          <path fill="#348bff" d="M5 18 16 23.5 27 18v3.5L16 27 5 21.5z"/>
+        </svg>
+        <h1>Assets Studio</h1>
+      </div>
+      <label class="search">
+        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+        <input id="search" type="search" title="Search assets (/)" aria-label="Search assets" placeholder="Search assets" autocomplete="off" aria-keyshortcuts="/">
+        <kbd>/</kbd>
+      </label>
+      <nav aria-label="Collections">
+        <button data-folder="" aria-pressed="true" title="All assets · Drop here to move to Root"><svg><use href="#grid"/></svg>All assets<small>0</small></button>
+        <h2>Folders<button id="new-folder" title="New folder (Ctrl+Shift+N)" aria-label="New folder">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+        </button></h2>
+        <div id="draft" class="collection"></div>
+        <div id="folders"></div>
+        <button data-folder=".trash" aria-pressed="false"><svg aria-hidden="true"><use href="#bin"/></svg>Trash</button>
+        <button id="empty-trash" hidden disabled>Empty trash</button>
+      </nav>
+      <div class="status">
+        <span id="connection" role="status">Connecting…</span>
+        <button id="help" title="Quick guide" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.3c-1.3 1-2 1.1-2 2.7m0 3v.1"/></svg></button>
+      </div>
+    </aside>
+    <header>
+      <div class="file-tools">
+        <div class="panel file">
+          <button id="selection" title="Copy file path" disabled><span aria-live="polite">No selection</span>
+            <svg><use href="#copy-icon"/></svg>
+          </button>
+          <button id="remove" title="Move to Trash (Delete)" aria-label="Move to Trash" hidden><svg><use href="#bin"/></svg></button>
+          <button id="restore" title="Restore selection" hidden>
+            <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></svg><span>Restore</span>
+          </button>
+        </div>
+        <div class="panel playback">
+          <button id="playback" aria-controls="gallery" title="Pause HTML in gallery" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="pause" d="M8 5.5v13m8-13v13"/>
+              <path class="play" d="M7 5.7a1 1 0 0 1 1.5-.87l11 6.3a1 1 0 0 1 0 1.74l-11 6.3A1 1 0 0 1 7 18.3Z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="panel tools" role="group" aria-label="Canvas tools">
+        <button id="cursor" title="Selection tool (V) · Hold Space to pan" aria-keyshortcuts="V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 10-7 1-4 7Z" fill="currentColor"/></svg></button>
+        <hr>
+        <button id="zoom-out" title="Zoom out (Ctrl+−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="zoom-reset" title="Reset zoom (Ctrl+0)">100%</button>
+        <button id="zoom-in" title="Zoom in (Ctrl++)"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
+        <hr>
+        <input type="radio" name="background" value="light" title="Light canvas" checked>
+        <input type="radio" name="background" value="dark" title="Dark canvas">
+        <input type="radio" name="background" value="transparent" title="Transparency grid">
+        <hr>
+        <button id="preview" title="Preview (Ctrl+V)" disabled><svg><use href="#expand"/></svg></button>
+      </div>
+      <div class="panel actions">
+        <button id="copy" title="Copy original code (Ctrl+C)" disabled>
+          <svg><use href="#copy-icon"/></svg>Copy
+        </button>
+        <button id="formats" title="Copy as" aria-label="Copy as" popovertarget="formats-list" disabled>
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <button id="download" title="Download original" aria-label="Download original" disabled>
+          <svg aria-hidden="true"><use href="#save"/></svg><span>Download</span>
+        </button>
+      </div>
+      <div id="formats-list" class="panel" popover>
+        <h2>Copy as</h2>
+        <div data-format="html">
+          <button title="Copy HTML"><svg><use href="#code"/></svg>HTML</button>
+          <button class="save" title="Download HTML"><svg><use href="#save"/></svg></button>
+        </div>
+        <div data-format="svg">
+          <button title="Copy SVG"><svg><use href="#vector"/></svg>SVG</button>
+          <button id="export" title="Preview SVG options" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          <button class="save" title="Download SVG"><svg><use href="#save"/></svg></button>
+        </div>
+        <div data-format="png">
+          <button title="Copy PNG"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 5-6 4 5"/></svg>PNG</button>
+          <button class="save" title="Download PNG"><svg><use href="#save"/></svg></button>
+        </div>
+      </div>
+    </header>
+    <section id="deleted-folders" aria-label="Deleted folders" hidden></section>
+    <div id="viewport" tabindex="0" role="region" aria-label="Design gallery">
+      <div id="canvas"><div id="gallery" role="group" aria-label="Assets"><i id="insertion" hidden></i></div></div>
+    </div>
+    <p id="empty" role="status"><strong>Loading assets…</strong><span></span></p>
+    <div id="stepper" hidden>
+      <button id="prev" class="panel" title="Previous asset (←)"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+      <button id="next" class="panel" title="Next asset (→)"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+    </div>
+    <p id="feedback" role="status"></p>
+  </main>
+  <div id="drag" class="panel" hidden aria-hidden="true"><span></span><b></b><small></small></div>
+  <dialog aria-labelledby="guide-title">
+    <form method="dialog"><h2 id="guide-title">Design with your AI agent</h2><button title="Close"><svg><use href="#close"/></svg></button></form>
+    <blockquote>Design two search icons and save each as a transparent SVG in <span id="directory">assets/</span>.</blockquote>
+    <p>Drag folders up or down in the sidebar to reorder rows in All assets. This only changes the layout.</p>
+    <p>Save SVG or standalone HTML for live previews. Drag a title to reorder. Drop on another row or sidebar folder to move files. Drop on All assets for Root. Duplicate names get a number.</p>
+    <p>Hover over a folder and click its trash icon, or focus its name and press Delete. Confirm to move the entire folder to Trash. Click Restore beside its name to recover all its contents.</p>
+    <p>Visible HTML plays automatically when you open the gallery. Pause keeps a still image of each design. Double-click a still to run just that design in Preview. Play restarts visible HTML from the beginning.</p>
+    <p>Use ⌘ instead of Ctrl on Mac. Click a title or the canvas to use shortcuts after interacting with a design.</p>
+    <h3>Navigate and select</h3>
+    <dl>
+      <dt>Selection tool · Search</dt><dd>V · /</dd>
+      <dt>Pan in any direction</dt><dd>Space + drag</dd>
+      <dt>Scroll vertically · Horizontally</dt><dd>Wheel · Shift + wheel</dd>
+      <dt>Navigate · Extend selection</dt><dd>Arrows · Shift + arrows</dd>
+      <dt>Toggle · Select range</dt><dd>Ctrl + click · Shift + click</dd>
+      <dt>Select all in view</dt><dd>Ctrl + A</dd>
+      <dt>Preview · Compare</dt><dd>Ctrl + V · ← →</dd>
+      <dt>Cancel, return or clear selection</dt><dd>Esc</dd>
+    </dl>
+    <h3>Zoom</h3>
+    <dl>
+      <dt>Zoom in or out · Reset to 100%</dt><dd>Ctrl + ± · Ctrl + 0</dd>
+      <dt>Zoom at pointer</dt><dd>Ctrl + wheel</dd>
+      <dt>Fit collection · Fit selection</dt><dd>Shift + 1 · Shift + 2</dd>
+    </dl>
+    <h3>Files</h3>
+    <dl>
+      <dt>Copy code · Copy paths</dt><dd>Ctrl + C · Ctrl + Shift + C</dd>
+      <dt>Download original or ZIP</dt><dd>Ctrl + D</dd>
+      <dt>Rename · Save</dt><dd>F2 or double-click · Enter</dd>
+      <dt>New folder · Move to Trash</dt><dd>Ctrl + Shift + N · Delete</dd>
+    </dl>
+    <p>Copy includes each original with its path for multiple selections. The arrow beside Copy offers other formats, including PNG. In Trash, select files and click Restore.</p>
+    <p>Browsers can reserve shortcuts, especially Ctrl + Shift + N, Ctrl + Shift + C and Ctrl + D. Use + beside Folders, the filename or folder copy icon, and the toolbar buttons instead.</p>
+  </dialog>
+  <dialog id="svg-export" aria-labelledby="export-title">
+    <form method="dialog"><h2 id="export-title">Export SVG</h2><button title="Close"><svg><use href="#close"/></svg></button></form>
+    <select aria-label="Export content"></select>
+    <img alt="SVG preview">
+    <p></p>
+    <footer>
+      <button id="copy-svg"><svg><use href="#code"/></svg>Copy SVG</button>
+      <button id="save-svg">Download SVG</button>
+    </footer>
+  </dialog>
+</body>
+</html>

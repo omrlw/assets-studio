@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice</title>
+<style>
+  * { box-sizing: border-box; }
+  body { display: grid; place-items: center; margin: 0; height: 100dvh; font: min(1vw, 1.56vh, 5px) Arial, sans-serif; }
+  div { display: flex; align-items: center; gap: 3.5em; border-radius: 6em; padding: 4em; background: #bff8ce; color: #0c3723; }
+  span { border-radius: 50%; width: 14em; height: 14em; display: grid; place-items: center; background: currentColor; }
+  span::after { content: ''; margin-left: 1em; border: 2.7em solid transparent; border-left: 4.4em solid white; border-right: 0; }
+  svg { width: 38em; }
+  b { font-size: 3.7em; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    svg path {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: waveform-pulse 1.25s ease-in-out infinite;
+    }
+
+    svg path:nth-child(5n + 2) { animation-delay: -1s; }
+    svg path:nth-child(5n + 3) { animation-delay: -.75s; }
+    svg path:nth-child(5n + 4) { animation-delay: -.5s; }
+    svg path:nth-child(5n) { animation-delay: -.25s; }
+  }
+
+  @keyframes waveform-pulse {
+    0%, 100% { transform: scaleY(.72); }
+    42% { transform: scaleY(1.08); }
+    68% { transform: scaleY(.91); }
+  }
+</style>
+<div>
+  <span></span>
+  <svg viewBox="0 0 100 40" stroke-width="2.6" stroke-linecap="round" stroke="currentColor" role="img" aria-label="Audio waveform">
+    <path d="M2 18v4"/>
+    <path d="M7 13v14"/>
+    <path d="M12 9v22"/>
+    <path d="M17 16v8"/>
+    <path d="M22 12v16"/>
+    <path d="M27 4v32"/>
+    <path d="M32 10v20"/>
+    <path d="M37 13v14"/>
+    <path d="M42 15v10"/>
+    <path d="M47 8v24"/>
+    <path d="M52 3v34"/>
+    <path d="M57 11v18"/>
+    <path stroke="#66bf86" d="M62 16v8"/>
+    <path stroke="#66bf86" d="M67 12v16"/>
+    <path stroke="#66bf86" d="M72 8v24"/>
+    <path stroke="#66bf86" d="M77 14v12"/>
+    <path stroke="#66bf86" d="M82 17v6"/>
+    <path stroke="#66bf86" d="M87 13v14"/>
+    <path stroke="#66bf86" d="M92 15v10"/>
+    <path stroke="#66bf86" d="M97 18v4"/>
+  </svg>
+  <b>0:24</b>
+</div>
+</html>

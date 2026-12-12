@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activity</title>
+<style>
+  * { box-sizing: border-box; }
+  body { display: grid; place-items: center; margin: 0; height: 100dvh; font: min(1vw, 1.56vh, 5px) Arial, sans-serif; }
+  section { width: 70em; padding: 5em 6em; border-radius: 6em; background: #101615; color: white; }
+  small { font-size: 3.6em; color: #cad4d2; }
+  div { margin-top: 1em; display: flex; justify-content: space-between; align-items: center; }
+  b { font-size: 8em; letter-spacing: -.05em; }
+  span { font-weight: bold; color: #75fbb6; font-size: 3.8em; }
+  svg { display: block; margin-top: 1.5em; width: 100%; }
+</style>
+<section>
+  <small>Visits</small>
+  <div><b>8,429</b><span>↗ 18%</span></div>
+  <svg viewBox="0 0 150 38" fill="none" aria-label="Upward trend">
+    <defs>
+      <linearGradient id="area" x2="0" y2="1"><stop stop-color="#26d26c" stop-opacity=".55"/><stop offset="1" stop-color="#26d26c" stop-opacity="0"/></linearGradient>
+      <path id="line" d="M2 29Q12 30 21 23T40 21 60 16 81 14 105 12 124 9 148 2"/>
+    </defs>
+    <use href="#line" stroke="#69fca7" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M2 29Q12 30 21 23T40 21 60 16 81 14 105 12 124 9 148 2V38H2Z" fill="url(#area)"/>
+  </svg>
+</section>
+</html>

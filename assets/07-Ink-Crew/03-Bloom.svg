@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 520" role="img">
+<title>Bloom · A little sunshine</title>
+<style>
+.ink{fill:#201d28}.paper{fill:#fff8e6}.pop{fill:#82d7ae}.pink{fill:#ff947c}.line{fill:none}.fine{stroke-width:2.6}.bold{stroke-width:7}.solid{stroke:none}
+@media (prefers-reduced-motion: no-preference) {
+.sway{transform-origin:230px 292px;animation:sway 4.8s ease-in-out infinite}
+.tilt{transform-origin:229px 176px;animation:tilt 4.8s -.25s ease-in-out infinite}
+.flowers{transform-origin:289px 280px;animation:bouquet 4.8s ease-in-out infinite}
+.petals,.heart,.twinkle{transform-box:fill-box;transform-origin:center}
+.petals{animation:nod 2.4s ease-in-out infinite}
+.yellow{animation-delay:-.4s}.mint{animation-delay:-.75s}
+.bag{transform-origin:165px 257px;animation:nod 4.8s -.5s ease-in-out infinite}
+.heart{animation:love 2.4s ease-in-out infinite}
+.twinkle{animation:glow 2.4s ease-in-out infinite}
+.small{animation-delay:-1.2s}
+@keyframes sway{25%{transform:rotate(3deg) translateY(3px)}75%{transform:rotate(-3deg) translateY(-2px)}}
+@keyframes tilt{25%{transform:rotate(8deg) translateY(4px)}75%{transform:rotate(-4deg)}}
+@keyframes bouquet{30%{transform:rotate(-10deg) translateY(-5px)}75%{transform:rotate(6deg)}}
+@keyframes nod{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+@keyframes love{0%,100%{transform:translateY(4px) scale(.9)}20%{transform:scale(1.18)}32%{transform:scale(1)}46%{transform:translateY(-4px) scale(1.2)}75%{transform:translateY(-9px) rotate(9deg)}}
+@keyframes glow{50%{transform:rotate(40deg) scale(.45);opacity:.45}}
+}
+</style>
+<defs>
+<g id="spark"><path d="M0-21Q2-3 15 0Q3 2 0 20Q-3 3-16 0Q-3-3 0-21Z"/></g>
+<g id="shoe">
+<path class="paper" d="M-19-26Q-10-31 14-24L20-14Q60-22 66 3Q71 16 60 20Q40 26-19 20Q-28 18-24 3Z"/>
+<path class="line fine" d="M-23 10Q31 16 66 8M37 10Q36-5 49-12M-19-20Q-3-10 16-20M-20-7L-10-3-9 9"/>
+<path class="ink solid" d="M-3-4L8 0 29-6Q3 13-3-4"/>
+<path class="line" d="M15-15L21-8M25-15L30-9"/>
+<path class="line fine" d="M-14 16v4m8-4v4m8-3v4m8-4v4m8-4v4m8-4v4"/>
+</g>
+<g id="bloom">
+<path d="M-8-10C-18-34 13-34 8-11C24-29 37 0 13 2C37 12 12 33 6 12C9 36-21 26-10 9C-31 23-36-9-13-5C-33-18-12-29-8-10Z"/>
+<circle class="paper" r="10"/><path class="line fine" d="M-3-4v3m6-3v3M-4 3q4 5 8-1"/>
+</g>
+</defs>
+<g stroke="#201d28" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="#fff8e6">
+<path class="ink solid" d="M72 467q23-8 111-7 117-6 212 9-31 9-154 7-142 2-169-9Z"/>
+<path class="line fine" d="M119 481l53-1m98 2 54 3m10 0 12 1"/>
+<g class="sway">
+<!-- Hair and braids -->
+<g class="tilt">
+<path class="ink" d="M168 109q-10-63 62-67 86-7 83 85 24 7 13 26 31 4 21 27 22 3 20 25l-13 8q-23-6-23-24-22-3-23-26-12 5-26-10l-96 3q-4 17-23 18 1 19-19 22-1 17-20 24l-13-13q-4-16 12-24-5-20 17-27-5-21 16-25Z"/>
+<path class="ink" d="M114 205q-20 0-27 22l10-3-3 11q22 1 32-19Zm241 5q1 25 30 28l-4-10 11 2q-10-26-27-28Z"/>
+<path class="pink" d="M106 205l8-7 16 14-6 11Zm241 2 15-14 10 9-16 15Z"/>
+<path stroke="#fff8e6" class="line fine" d="M135 182l6 8m11-30 8 7m156-16 6-9m12 34 8-8"/>
+</g>
+</g>
+<!-- Loose jeans -->
+<use href="#shoe" transform="translate(182 444) scale(-1.1 1.08)"/>
+<use href="#shoe" transform="translate(294 445) rotate(4) scale(1.12 1)"/>
+<path class="pop" d="M169 267q-14 42-10 71l-24 78q0 20 85 15l16-102 21 103q28 12 84-6l-26-100-11-54Z"/>
+<path class="line fine" d="M148 411q37 13 71 7m38 1q37 10 78-5m-166-71-17 58m156-56 13 54m-83-70 10-15m-72 48 23 9m82 18 13-7"/>
+<path class="paper" d="M178 357l27 6-5 25-29-7Z"/>
+<path class="line fine" d="M182 364l13 15m1-12-16 10m1-24-2 7m19-3-2 6m-20 15-2 7m21-2-2 8"/>
+<path class="ink" d="M301 373l-14-10-15 9 5-16-12-11 16 1 7-16 5 16 15 3-12 9Z"/>
+<g class="sway">
+<!-- Sweater -->
+<path d="M193 178q-35 5-50 44l-22 51q-12 33 20 48l23-16q50 26 147-6l24-49-34-58-40-19Z"/>
+<path class="line" d="M171 223l-8 55m-1 11q44 21 143-7m-143 7-7 12m129-106 7 32"/>
+<path class="fine line" d="M170 296l-3 8m11-6-2 9m10-7-1 9m10-7-1 10m10-10v9m10-8v9m11-9v8m12-9 1 8m10-9 1 8"/>
+<path class="pink" d="M257 174q-33 40-102 82l9 15q71-42 108-90Z"/>
+<g class="bag">
+<path class="ink" d="M121 268q35-32 81-9l-1 57q-33 18-71 2Z"/>
+<path d="M121 267q37-28 82-11l-4 20q-34 16-72 9Z"/>
+<rect class="pink" x="153" y="276" width="16" height="18" rx="4"/>
+<path class="line fine" stroke="#fff8e6" d="M142 309q12 5 44-1"/>
+</g>
+<!-- Bouquet -->
+<g class="flowers">
+<path class="line" d="M296 308l-28-92m20 90 28-111m-25 100 59-81"/>
+<path class="pop" d="M294 264q-44 6-49-27 34-4 49 27Zm13-15q11-31 45-22-8 26-45 22Z"/>
+<g class="petals">
+<use href="#bloom" class="pink" transform="translate(265 221) rotate(-20) scale(.95)"/>
+</g>
+<g class="petals yellow">
+<use href="#bloom" fill="#ffd15c" transform="translate(310 197) rotate(13) scale(1.08)"/>
+</g>
+<g class="petals mint">
+<use href="#bloom" class="pop" transform="translate(355 207) scale(.7)"/>
+</g>
+</g>
+<path d="M318 278q-8-8-14-13l-33 2q-8 5 0 11-7 9 4 12-1 11 19 7l22-3Z"/>
+<path class="line fine" d="M271 278l15-1m-11 13 12-2"/>
+<path d="M333 248q29 27 10 49-11 18-44 6l7-37 15 1"/>
+<path class="line fine" d="M315 270l-5 32m22-22-9 4"/>
+<!-- Face and bucket hat -->
+<g class="tilt">
+<g transform="rotate(-8 221 122)">
+<path d="M177 118q-25-7-17 15l17 10q8 29 34 34l-3 11q22 30 48-4l-2-12q36-9 36-47l-14-44-92 11Z"/>
+<path class="ink" d="M168 109l16 22q12-7 12-30 11 16 34 11l-7-16q15 16 37 11l-6-13q15 14 34 16l-6-34-94-6Z"/>
+<path class="pop" d="M167 87l12-48q28-23 103 0l13 46q47 16 26 28-39-22-164 1-32 3-10-15Z"/>
+<path class="line" d="M168 87q59-20 127-2"/>
+<path class="fine line" d="M155 101q49-18 95-13m13 0q32 1 47 11m-113-58-7 31m79-27 5 28"/>
+<use href="#bloom" fill="#ffd15c" transform="translate(235 55) scale(.63)"/>
+<path class="line" d="M195 129q7-13 17-2m37 1q7-13 16-2m-37 0-4 9 6 1"/>
+<ellipse class="pink solid" cx="200" cy="142" rx="13" ry="7"/>
+<ellipse class="pink solid" cx="264" cy="140" rx="12" ry="7"/>
+<path class="ink" d="M215 147q17 3 31-3-11 27-31 3Z"/>
+<path class="pink solid" d="M225 155q5-5 12-2-6 6-12 2Z"/>
+<circle fill="#ffd15c" cx="172" cy="144" r="7"/>
+</g>
+</g>
+</g>
+<g class="heart">
+<path class="pink" d="M93 132q-39-8-29-27 8-8 20 5 0-20 15-15 17 6-6 37Z"/>
+</g>
+<g class="twinkle">
+<use href="#spark" fill="#ffd15c" transform="translate(368 97) rotate(9)"/>
+</g>
+<g class="twinkle small">
+<use href="#spark" class="pop" transform="translate(83 330) scale(.7)"/>
+</g>
+<path class="line" d="M382 144l16-15m-9 27 20-7M81 260l-14-4m21-9-11-8m301 112 10 9m-16-1 3 8"/>
+</g>
+</svg>

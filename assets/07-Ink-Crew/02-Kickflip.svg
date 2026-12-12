@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 520" role="img">
+<title>Kickflip · One more try</title>
+<style>
+.ink{fill:#201d28}.paper{fill:#fff8e6}.pop{fill:#ff8549}.pink{fill:#ff947c}.line{fill:none}.fine{stroke-width:2.6}.bold{stroke-width:7}.solid{stroke:none}
+@media (prefers-reduced-motion: no-preference) {
+.jump,.knees,.rider,.head,.flip,.shadow,.stars,.speed{animation:var(--move) 2.4s ease-in-out infinite}
+.jump{--move:ollie;transform-origin:235px 412px}
+.flip{--move:roll;transform-origin:0 2px}
+.knees{--move:tuck;transform-origin:236px 346px}
+.rider{--move:lift;transform-origin:225px 230px}
+.head{--move:tilt;transform-origin:218px 148px}
+.shadow{--move:shade;transform-origin:234px 474px}
+.stars,.speed,.eyes{transform-box:fill-box;transform-origin:center}
+.stars{--move:pop}.speed{--move:streak}
+.eyes{animation:blink 4.8s linear infinite}
+@keyframes ollie{
+  0%,19%,78%,100%{transform:translateY(19px) rotate(13deg)}
+  29%{transform:translateY(6px) rotate(5deg)}
+  49%{transform:translateY(-8px) rotate(-3deg)}
+  68%{transform:translateY(6px) rotate(10deg)}
+}
+@keyframes roll{0%,33%{transform:scaleY(1)}42%,58%{transform:scaleY(.08)}50%{transform:scaleY(-1)}66%,100%{transform:scaleY(1)}}
+@keyframes tuck{
+  0%,19%,78%,100%{transform:translateY(47px) rotate(14deg)}
+  31%{transform:translateY(22px) rotate(6deg)}
+  49%{transform:translateY(-20px) rotate(-1deg)}
+  67%{transform:translateY(21px) rotate(11deg)}
+}
+@keyframes lift{
+  0%,100%{transform:translateY(42px)}
+  18%,82%{transform:translateY(66px) rotate(5deg)}
+  48%{transform:translateY(-5px) rotate(-3deg)}
+}
+@keyframes tilt{18%,83%{transform:rotate(7deg)}52%{transform:rotate(-6deg)}}
+@keyframes shade{50%{transform:scale(.68,.7);opacity:.47}}
+@keyframes pop{0%,28%,73%,100%{transform:scale(.25);opacity:0}47%{transform:scale(1.15);opacity:1}}
+@keyframes streak{0%,17%,84%,100%{opacity:.1}34%,65%{opacity:1}}
+@keyframes blink{0%,40%,44%,100%{transform:scaleY(1)}42%{transform:scaleY(.08)}}
+}
+</style>
+<defs>
+<g id="spark"><path d="M0-21Q2-3 15 0Q3 2 0 20Q-3 3-16 0Q-3-3 0-21Z"/></g>
+<g id="shoe">
+<path class="paper" d="M-19-26Q-10-31 14-24L20-14Q60-22 66 3Q71 16 60 20Q40 26-19 20Q-28 18-24 3Z"/>
+<path class="line fine" d="M-23 10Q31 16 66 8M37 10Q36-5 49-12M-19-20Q-3-10 16-20M-20-7L-10-3-9 9"/>
+<path class="ink solid" d="M-3-4L8 0 29-6Q3 13-3-4"/>
+<path class="line" d="M15-15L21-8M25-15L30-9"/>
+<path class="line fine" d="M-14 16v4m8-4v4m8-3v4m8-4v4m8-4v4m8-4v4"/>
+</g>
+
+</defs>
+<g stroke="#201d28" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="#fff8e6">
+<g class="shadow">
+<path class="ink solid" d="M88 475q56-10 158-5 150 4 142 9-63 7-185 3Z"/>
+</g>
+<path class="line fine" d="M177 490l68-1m13 0 20 1"/>
+<!-- Deck -->
+<g class="jump">
+<g transform="translate(235 412) rotate(-13)">
+<g class="flip">
+<g class="ink"><circle cx="-91" cy="22" r="16"/><circle cx="91" cy="22" r="16"/></g>
+<g class="pop"><circle cx="-95" cy="23" r="12"/><circle cx="87" cy="23" r="12"/></g>
+<path class="line bold" d="M-96 23h2m180 0h2"/>
+<path class="pop" d="M-155-18q20 11 45 11h219q28-1 43-15 12-1 9 10-15 22-56 24H-107q-37 0-55-21-5-12 7-9Z"/>
+<path class="line" d="M-160-13q21 17 62 15l198 1q42-3 58-19"/>
+</g>
+</g>
+</g>
+<!-- Airborne trousers -->
+<g class="knees">
+<g transform="rotate(-14 236 346)">
+<use href="#shoe" transform="translate(146 356) scale(-1.09 1)"/>
+<use href="#shoe" transform="translate(303 355) scale(1.06 1)"/>
+<path class="ink" d="M171 212l103-3 55 41q24 10 12 41l-6 24q12 19-8 22l-48 1q-19-4-9-20l-2-19-36-12-49 17 3 16q9 22-17 21l-56-6q-8-5 0-17l-6-43q-2-25 19-34Z"/>
+<path stroke="#fff8e6" stroke-width="3" class="line" d="M118 319l22 3m-11-57-8 4 4 31 39-9-5-33-27 6m-9 12 36-9m24 37-5-20m105 28-15-13m-36-12 10-15 14 2m65 46-37 5m42-56-8 27m-136-50q-1 16 21 19"/>
+<path class="pop solid" d="M139 279l5-7 6 4-2 8-8 1Z"/>
+</g>
+</g>
+<g class="rider">
+<!-- Outstretched arms -->
+<path d="M123 207l-38-29-10-26q-5-9-10-3l1 19-18-16q-10-5-10 5l14 17-21-5q-9 2-2 10l23 9q-19 2-14 11 2 4 27 4l38 44ZM344 220l38 16 15-9q11-7 12 4l-8 9 30-1q13 3 4 11l-18 4 17 5q9 7 0 12l-23-6q14 11 5 16-5 1-23-12l-58-6Z"/>
+<path class="fine line" d="M67 170q-9 8 4 17m330 53q-4 12 6 15M85 205l10 8m258 35 16 5"/>
+<path class="ink" d="M88 181l11 8-21 29-11-13Z"/>
+<!-- T-shirt -->
+<path class="pop" d="M192 129q-41 0-65 33L97 188q-3 33 27 62l34-17-7 32q24 17 81-1l78-16-13-27 40 35q31-12 31-55l-62-39-68-32Z"/>
+<path class="line" d="M158 233l13-42m-11 28-7-13m144 15-17-37m-171-5q-1 38 24 63m214-50q3 35-18 54"/>
+<path class="fine line" d="M156 254q54 15 145-14m-16-28 6 10m-166-19 7 13m10 9 11-6"/>
+<g transform="translate(221 206) rotate(-9)">
+<path class="paper" d="M0-40L11-13 41-15 18 6 27 34 0 18-30 33-19 4-42-16-11-13Z"/>
+<path class="line" d="M-7-6v6m13-6v6M-9 7q10 10 19-3"/>
+</g>
+<!-- Grinning face -->
+<g class="head">
+<g transform="rotate(12 223 106)">
+<path class="ink" d="M168 64q-29 23-13 41l-17 6q6 16 23 15-11 17 0 21l12-4 10 14 8-14 77-47 12-38Z"/>
+<path d="M194 82l78-4 6 27q27 10-1 20-6 37-49 38l-11 11q-23 4-36-20l8-19q-28-5-21-27 4-14 24-2Z"/>
+<path class="ink" d="M181 92l10 25 10 1 5-29 11 12 9-23Z"/>
+<path class="fine line" d="M177 114l6 6m41-20 11-6m18 1 10 3"/>
+<g class="eyes">
+<path class="bold line" d="M229 108v6m30-9v6"/>
+</g>
+<ellipse class="pink solid" cx="216" cy="124" rx="12" ry="7"/>
+<path class="ink" d="M224 131q26 0 41-11-8 36-41 11Z"/>
+<path stroke="#fff8e6" stroke-width="4" d="M235 133l21-6"/>
+<path class="pop" d="M150 93Q144 32 207 25q60-5 72 46l-16 13q-63-3-113 9Z"/>
+<path class="ink" d="M154 88q-55 2-63 14-5 15 61 4l36-16Z"/>
+<path class="fine line" d="M167 86q0-49 41-59m4 52q-2-37 12-50m-71 68-31 4"/>
+<path class="paper" d="M204 75l66-9 2 16-68 9Z"/>
+<path class="bold line" d="M217 81h.5m12-2h.5m12-2h.5"/>
+<path class="ink" d="M191 27q3-9 14-8l7 5Z"/>
+</g>
+</g>
+</g>
+<g class="stars">
+<use href="#spark" fill="#90cafa" transform="translate(362 93) rotate(14) scale(1.25)"/>
+<use href="#spark" class="pop" transform="translate(399 128) scale(.55)"/>
+</g>
+<g class="speed">
+<path class="line" d="M323 57l8-15m5 23 13-9M74 311l-33 6m39 8-17 7m317 8 24-22m-16 33 24-9M68 455l-23 4"/>
+<path fill="#90cafa" d="M64 379l-32 24 20-4-10 24 36-35-21 5Z"/>
+</g>
+</g>
+</svg>

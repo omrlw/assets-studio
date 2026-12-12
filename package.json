@@ -1,0 +1,18 @@
+{
+  "name": "assets-studio",
+  "version": "1.0.0",
+  "description": "The local design canvas for AI coding agents.",
+  "type": "module",
+  "license": "MIT",
+  "author": "omrlw",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omrlw/assets-studio.git"
+  },
+  "homepage": "https://github.com/omrlw/assets-studio#readme",
+  "keywords": ["design", "ai-agents", "svg", "canvas", "webgl", "live-preview"],
+  "engines": { "node": ">=22.13.0" },
+  "bin": { "assets-studio": "cli.js" },
+  "files": ["cli.js", "server.js", "index.html", "studio.css", "studio.js", "svg-export.js", "zip.js"],
+  "scripts": { "test": "node --test" }
+}

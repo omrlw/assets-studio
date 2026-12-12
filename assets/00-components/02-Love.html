@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Love</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;place-items:center;font: min(.234vw,.342vh,1.55px) Arial,sans-serif;color:#18181a}
+button,article{position:relative;border:0;padding:0;font:inherit;color:inherit;box-shadow:0 15em 28em -16em #17112650,inset 0 1em 1em #ffffff60}
+button{cursor:pointer;transition:scale .28s;touch-action:manipulation}
+button:hover{scale:1.035}
+button:active{scale:.96}
+button:focus-visible{outline:3em solid #527cff;outline-offset:5em}
+svg{display:block;width:100%;height:100%}
+i{display:block;position:absolute}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes float{to{transform:translateY(-5em)}}
+
+button{display:flex;align-items:center;gap:17em;border-radius:60em;padding:18em 32em 18em 24em;background:#ffe2ed;color:#cc2058;box-shadow:0 12em 24em -12em #d728654a,inset 0 -4em #f4bbd0}
+svg{width:47em;height:47em;animation:pulse 2.4s infinite}
+@keyframes pulse{10%,27%{scale:1.13}18%,36%{scale:1}}
+b{font:bold 32em Arial;letter-spacing:-.04em}
+i{left:43em;top:37em;width:9em;height:9em;border-radius:50%;background:#ff4585;opacity:0;transform:rotate(var(--a)) translateY(-20em)}
+[aria-pressed=true] i{animation:pop .75s ease-out}
+@keyframes pop{15%{opacity:1}to{opacity:0;transform:rotate(var(--a)) translateY(-78em) scale(.45)}}
+[aria-pressed=true]{background:#ed316b;color:white;box-shadow:0 12em 24em -12em #d7286577,inset 0 -4em #c91b54}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<button aria-label="Like" aria-pressed="false"><svg viewBox="0 0 48 48"><path fill="currentColor" d="M24 44C-16 19 9-7 24 10 39-7 64 19 24 44"/><path d="M9 18q0-6 6-7" stroke="#ff93b5" stroke-width="3.5" stroke-linecap="round" fill="none"/></svg><b>248</b><i style="--a:0deg"></i><i style="--a:30deg"></i><i style="--a:60deg"></i><i style="--a:90deg"></i><i style="--a:120deg"></i><i style="--a:150deg"></i><i style="--a:180deg"></i><i style="--a:210deg"></i><i style="--a:240deg"></i><i style="--a:270deg"></i><i style="--a:300deg"></i><i style="--a:330deg"></i></button>
+<script>
+const button=document.querySelector('button')
+button.onclick=()=>button.setAttribute('aria-pressed',button.getAttribute('aria-pressed')!=='true')
+button.addEventListener('click',()=>document.querySelector('b').textContent=button.getAttribute('aria-pressed')==='true'?249:248)
+</script>
+</body></html>

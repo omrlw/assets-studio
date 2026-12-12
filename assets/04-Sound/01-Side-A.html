@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Side A</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;place-items:center;font: min(.234vw,.342vh,1.55px) Arial,sans-serif;color:#18181a}
+button,article{position:relative;border:0;padding:0;font:inherit;color:inherit;box-shadow:0 15em 28em -16em #17112650,inset 0 1em 1em #ffffff60}
+button{cursor:pointer;transition:scale .28s;touch-action:manipulation}
+button:hover{scale:1.035}
+button:active{scale:.96}
+button:focus-visible{outline:3em solid #527cff;outline-offset:5em}
+svg{display:block;width:100%;height:100%}
+i{display:block;position:absolute}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes float{to{transform:translateY(-5em)}}
+
+button{width:332em;height:184em;background:#ff693c;border-radius:28em;overflow:hidden;text-align:left;padding:24em;color:#27170f}
+.disc{width:208em;height:208em;top:-12em;right:-32em;background:repeating-radial-gradient(circle,#fff1 0 1em,transparent 1em 3em),conic-gradient(#101013,#43434b,#101013 22%,#222228,#08080a,#46464d,#141418 75%,#101013);border-radius:50%;border:4em solid #151518;box-shadow:-5em 4em 10em #46110055;animation:spin 9s linear infinite}
+.disc:before{content:'';position:absolute;inset:59em;border-radius:100%;background:radial-gradient(circle,#110f10 6%,#ffedae 7% 11%,transparent 12%),repeating-conic-gradient(#ff693c 0 12deg,#ffedae 12deg 24deg)}
+small{font:bold 11em monospace;letter-spacing:.14em}
+strong{display:block;font:bold 36em/.92 Arial;letter-spacing:-.07em;margin:.38em 0 .42em}
+span{display:block;width:82em;height:12em;background:repeating-linear-gradient(90deg,currentColor 0 1em,transparent 1em 3em,currentColor 3em 6em,transparent 6em 8em,currentColor 8em 10em,transparent 10em 13em)}
+button[aria-pressed=true] *{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<button aria-label="Pause record animation" aria-pressed="false"><small>STEREO • 01</small><strong>Solar<br>Radio</strong><span></span><i class="disc"></i></button>
+<script>
+const button=document.querySelector('button')
+button.onclick=()=>button.setAttribute('aria-pressed',button.getAttribute('aria-pressed')!=='true')
+</script>
+</body></html>
