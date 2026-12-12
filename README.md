@@ -34,14 +34,10 @@ Both open the viewer and add one folder. Your app’s dependencies and instructi
 
 ## Design in chat
 
-Try three pricing cards. “In Assets Studio” tells your agent where to work.
-
 ```text
-Design three pricing card variations in Assets Studio.
-Save each as a standalone HTML file in assets-studio/assets/.
+Design three pricing card variants in Assets Studio.
+Save each as standalone HTML in assets-studio/assets/.
 ```
-
-Each variant is a file you can edit, version and reuse.
 
 ## Compare UI components side by side
 
@@ -61,8 +57,6 @@ Closing the tab keeps the viewer running. Reopen the URL from your terminal or a
 
 - **Stop** with Ctrl+C or ask your agent to stop Assets Studio.
 - **Restart** with `node assets-studio` from your project root.
-
-For v1.0 designs, run `node assets-studio assets/studio`.
 
 ## Run the examples
 
