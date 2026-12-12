@@ -26,8 +26,11 @@ let trashRevision = '';
 const deletedTree = /^\.trash\/((?:[^/]+\/)*?)\.folder-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\/([^/]+)/;
 const originalFolder = path => path.replace(deletedTree, '$1$2');
 
+// On Windows, Node 22 can report dev=0 for lstat but a volume ID for fstat.
+const device = stat => process.platform === 'win32' ? 0n : stat.dev;
+
 function version(stat) {
-  return '?v=' + [stat.dev, stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join('-');
+  return '?v=' + [device(stat), stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join('-');
 }
 
 const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
@@ -106,7 +109,7 @@ async function moveAsset(file, { permanent, folder } = {}) {
     const target = join(directory, placed);
     if (await realpath(target) !== target || !(await lstat(target)).isFile()) throw new VersionConflict();
     const after = await lstat(source, { bigint: true });
-    if (before.ino !== after.ino || before.dev !== after.dev || before.size !== after.size ||
+    if (before.ino !== after.ino || device(before) !== device(after) || before.size !== after.size ||
         before.mtimeNs !== after.mtimeNs || await realpath(source) !== source) throw new VersionConflict();
   }
   await unlink(source);

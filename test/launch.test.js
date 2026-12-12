@@ -61,13 +61,20 @@ test('packed CLI runs outside the project it watches', { timeout: 45000 }, async
       writeFileSync(file, svg);
     } else if (assets.length) {
       assert.equal(assets[0].title, 'Wave');
-      assert.equal(await (await fetch(new URL(assets[0].url, base))).text(), svg);
+      const url = new URL(assets[0].url, base);
+      assert.equal(await (await fetch(url)).text(), svg);
+      const moved = await fetch(url, { method: 'DELETE', headers: { Origin: url.origin } });
+      assert.equal(moved.status, 204);
+      assert.equal(readFileSync(join(cwd, 'assets/studio/.trash/demo.svg'), 'utf8'), svg);
       body.destroy();
       break;
     }
   }
+  const custom = join(cwd, 'custom folder');
+  mkdirSync(custom);
+  writeFileSync(join(custom, 'existing.svg'), svg);
   const other = await start(['custom folder']);
   assert.notEqual(base, other);
-  assert.deepEqual(readdirSync(join(cwd, 'custom folder')), []);
-  assert.equal(readFileSync(file, 'utf8'), svg);
+  assert.deepEqual(readdirSync(custom), ['existing.svg']);
+  assert.equal(readFileSync(join(custom, 'existing.svg'), 'utf8'), svg);
 });
