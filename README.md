@@ -10,14 +10,28 @@ Assets Studio is a local canvas for SVG and HTML. Your coding agent writes files
 
 ## Get started
 
-Open your project in your coding agent and paste this prompt. You’ll need [Node.js](https://nodejs.org/) 22.13+, npm and Git.
+You’ll need [Node.js](https://nodejs.org/) 22.13+, npm and Git. Choose **one** way to install and open Assets Studio.
+
+### With an AI agent
+
+Open your project in your coding agent and paste this prompt.
 
 ```text
 Install Assets Studio in this repo with npx --yes github:omrlw/assets-studio --init
 Read assets-studio/AGENTS.md and run node assets-studio in the background.
 ```
 
-The viewer opens in your browser. The installer creates one folder in your project and leaves your app’s dependencies and instructions alone.
+### Manually
+
+Run this command in a terminal at your project root. Leave the terminal open while you design.
+
+```sh
+npx --yes github:omrlw/assets-studio
+```
+
+### Where your designs go
+
+Both methods open the viewer in your browser and create one folder in your project. Your app’s dependencies and instructions stay untouched.
 
 ```text
 landing/
@@ -26,15 +40,20 @@ landing/
     └── assets/         Your designs, empty at first
 ```
 
-Ask for variations in `assets-studio/assets/`. Your agent saves one SVG or HTML file per design. The canvas updates on save.
+Ask your agent for variations in `assets-studio/assets/`, or save an SVG or HTML file there yourself. The canvas updates on save.
 
-**Reopen anytime** from your project root, even offline.
+## Stop and reopen
+
+Closing the browser tab leaves the viewer running. To return, open the local URL printed in the terminal or ask your agent for it.
+
+- **Stop** the viewer with Ctrl+C in the terminal that started it. If your agent started it in the background, ask it to stop Assets Studio.
+- **Reopen** the viewer by asking your agent to start Assets Studio or running this command from your project root, even offline.
 
 ```sh
 node assets-studio
 ```
 
-Press Ctrl+C to stop. If you used v1.0, your earlier designs stay in `assets/studio/`. Open them with `node assets-studio assets/studio`.
+Your designs stay on disk. To view designs from v1.0, run `node assets-studio assets/studio`.
 
 ## Preview and export
 
