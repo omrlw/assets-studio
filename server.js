@@ -4,19 +4,46 @@ import fs from 'node:fs';
 import { copyFile, link, lstat, mkdir, open, readdir, realpath, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { basename, dirname, extname, join, sep } from 'node:path';
+import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { parseArgs } from 'node:util';
+import manifest from './package.json' with { type: 'json' };
+
+// Keep the viewer and its instructions scoped to one project subdirectory.
+async function install() {
+  const target = 'assets-studio';
+  const files = new Map();
+  for (const name of [...manifest.files, 'LICENSE']) {
+    files.set(name, fs.readFileSync(join(import.meta.dirname, name)));
+  }
+  // A private package lets "node assets-studio" run even inside CommonJS apps.
+  files.set('package.json', Buffer.from('{"private":true,"type":"module","main":"server.js"}\n'));
+  await mkdir(target, { recursive: true });
+  if (!(await lstat(target)).isDirectory()) throw Error('Expected a local assets-studio/ directory.');
+  for (const entry of await readdir(target, { withFileTypes: true })) {
+    const { name } = entry;
+    if (name === 'assets' && entry.isDirectory()) continue;
+    if (!entry.isFile() || !files.has(name) ||
+        (name !== 'AGENTS.md' && !files.get(name).equals(fs.readFileSync(join(target, name))))) {
+      throw Error(`Keeping existing ${target}/${name}. If already installed, run node assets-studio.`);
+    }
+    files.delete(name);
+  }
+  await mkdir(join(target, 'assets'), { recursive: true });
+  for (const [name, data] of files) await writeFile(join(target, name), data, { flag: 'wx' });
+  console.log('Assets Studio ready. Run node assets-studio to open it.');
+}
 
 let directory, prefix, openBrowser;
 try {
-  // Only the source checkout includes the example gallery.
-  const examples = join(import.meta.dirname, 'assets');
-  const fromSource = fs.existsSync(examples);
-  const defaultFolder = fromSource ? 'assets' : 'assets/studio';
-  const usage = `Usage: ${fromSource ? 'node server.js' : 'assets-studio'} [folder] [--no-open]\nDefault folder: ./${defaultFolder}`;
+  const localAssets = join(import.meta.dirname, 'assets');
+  const packaged = manifest.bin && !fs.existsSync(localAssets);
+  const defaultFolder = packaged ? 'assets-studio/assets' : relative(process.cwd(), localAssets) || '.';
+  const command = packaged ? 'assets-studio' : manifest.private ? 'node assets-studio' : 'node server.js';
+  const usage = `Usage: ${command} [folder] [--no-open]\nDefault folder: ${defaultFolder}` +
+    (manifest.bin ? `\nRun ${command} --init to install in ./assets-studio/ without starting the viewer.` : '');
   const { values, positionals } = parseArgs({
-    options: { 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+    options: { init: { type: 'boolean' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
     allowPositionals: true
   });
   if (values.help) {
@@ -24,12 +51,16 @@ try {
     process.exit(0);
   }
   if (positionals.length > 1 || positionals[0] === '') throw Error(usage);
-  const folder = positionals[0] ?? defaultFolder;
-  const root = fromSource && !positionals.length ? examples : folder;
+  if (values.init && (positionals.length || !manifest.bin)) throw Error(usage);
+  if (values.init || (packaged && !positionals.length)) {
+    await install();
+    if (values.init) process.exit(0);
+  }
+  const root = positionals[0] ?? defaultFolder;
   await mkdir(root, { recursive: true });
   directory = await realpath(root);
-  prefix = folder.replaceAll(sep, '/').replace(/\/?$/, '/');
-  openBrowser = !fromSource && !values['no-open'];
+  prefix = root.replaceAll(sep, '/').replace(/\/?$/, '/');
+  openBrowser = (packaged || manifest.private) && !values['no-open'];
 } catch (error) {
   console.error('Assets Studio · ' + error.message);
   process.exit(1);

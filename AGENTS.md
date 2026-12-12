@@ -1,6 +1,6 @@
 # Assets Studio
 
-For design requests, write directly to `assets/` or the specified folder. Skip viewer code and docs unless needed.
+For design requests, write directly to the `assets/` folder beside this file. Leave the host app and viewer untouched unless asked.
 
 Save one self-contained file per variant. Use English filenames and a `<title>` within the first 16 KiB.
 

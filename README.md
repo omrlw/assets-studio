@@ -10,22 +10,31 @@ Assets Studio is a local canvas for SVG and HTML. Your coding agent writes files
 
 ## Get started
 
-**Run this in your project root** with [Node.js](https://nodejs.org/) 22.13+ and npm.
-
-```sh
-npx https://github.com/omrlw/assets-studio/releases/download/v1.0.0/assets-studio-1.0.0.tgz
-```
-
-The viewer opens in your browser and creates `assets/studio/` if needed. Leave the terminal running while you design. Press Ctrl+C to stop.
-
-**Ask your coding agent** for the three buttons in the demo.
+Open your project in your coding agent and paste this prompt. You’ll need [Node.js](https://nodejs.org/) 22.13+, npm and Git.
 
 ```text
-Create a day/night switch, a like button and an animated Send button.
-Save each as standalone HTML in assets/studio/. Only write files.
+Install Assets Studio in this repo with npx --yes github:omrlw/assets-studio --init
+Read assets-studio/AGENTS.md and run node assets-studio in the background.
 ```
 
-Try the buttons, then ask in chat, “Make the Send button blue.”
+The viewer opens in your browser. The installer creates one folder in your project and leaves your app’s dependencies and instructions alone.
+
+```text
+landing/
+└── assets-studio/      Local viewer
+    ├── AGENTS.md       Design instructions
+    └── assets/         Your designs, empty at first
+```
+
+Ask for variations in `assets-studio/assets/`. Your agent saves one SVG or HTML file per design. The canvas updates on save.
+
+**Reopen anytime** from your project root, even offline.
+
+```sh
+node assets-studio
+```
+
+Press Ctrl+C to stop. If you used v1.0, your earlier designs stay in `assets/studio/`. Open them with `node assets-studio assets/studio`.
 
 ## Preview and export
 
@@ -43,6 +52,6 @@ Use SVG for vectors, HTML and CSS for layouts, or JavaScript, Canvas and WebGL f
 
 Only preview HTML you trust. Scripts run automatically.
 
-Explore [Daylight](assets/06-Actions/01-Daylight.html), [Love](assets/00-components/02-Love.html), [Takeoff](assets/06-Actions/03-Takeoff.html), [Side A](assets/04-Sound/01-Side-A.html), [Beat](assets/07-Ink-Crew/01-Beat.svg) and [Glass prism](assets/04-Sound/glass-prism.html). To try the examples locally, run `node server.js` from a clone of this repository and open the printed URL.
+Explore [Daylight](assets/02-Actions/01-Daylight.html), [Love](assets/00-components/02-Love.html), [Takeoff](assets/02-Actions/03-Takeoff.html), [Side A](assets/01-Sound/01-Side-A.html), [Beat](assets/03-Ink-Crew/01-Beat.svg) and [Mixtape](assets/01-Sound/02-Mixtape.html). To try the examples locally, run `node server.js` from a clone of this repository and open the printed URL.
 
 [MIT License](LICENSE) © 2026 omrlw

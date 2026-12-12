@@ -1,6 +1,6 @@
 {
   "name": "assets-studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The local design canvas for AI coding agents.",
   "type": "module",
   "license": "MIT",
@@ -13,6 +13,6 @@
   "keywords": ["design", "ai-agents", "svg", "canvas", "webgl", "live-preview"],
   "engines": { "node": ">=22.13.0" },
   "bin": { "assets-studio": "server.js" },
-  "files": ["server.js", "index.html", "studio.css", "studio.js", "svg-export.js", "zip.js"],
+  "files": ["server.js", "index.html", "studio.css", "studio.js", "svg-export.js", "zip.js", "AGENTS.md"],
   "scripts": { "test": "node --test .github/test.js" }
 }
