@@ -1,4 +1,4 @@
-![Assets Studio — The local design canvas for AI coding agents](assets/02-Actions/Banner.svg)
+![Assets Studio](assets/02-Actions/Banner.svg)
 
 <p align="center">
   <a href="https://github.com/sponsors/omrlw"><img src=".github/github-sponsors.svg" alt="Support Assets Studio on GitHub Sponsors" width="164" height="36"></a>
@@ -6,17 +6,13 @@
   <a href="https://ko-fi.com/omrlw"><img src=".github/ko-fi.svg" alt="Support Assets Studio on Ko-fi" width="92" height="36"></a>
 </p>
 
-<p align="center">
-  <strong>Chat is the editor. Assets Studio is the canvas. Files are the source of truth.</strong>
-</p>
+Assets Studio is a local design canvas for AI coding agents, with live SVG and HTML previews from your repo. Ask in chat, “Make the Send button blue.” Your browser updates on save.
 
-Assets Studio is a local design canvas for AI coding agents. Preview SVG graphics and interactive HTML components side by side in your browser. Refine them in chat and see each change on save.
+![Testing a day/night switch and a like button, then turning Send blue and downloading its HTML.](.github/workflow.gif)
 
-![Testing three buttons, turning Send blue and downloading its HTML in Assets Studio.](.github/workflow.gif)
+## Install Assets Studio once
 
-## Get started
-
-You’ll need [Node.js](https://nodejs.org/) 22.13+, npm and Git. Pick one setup method.
+You’ll need [Node.js](https://nodejs.org/) 22.13+, npm and Git. Choose one method.
 
 **With AI** · Paste into your project’s chat.
 
@@ -31,49 +27,54 @@ Read assets-studio/AGENTS.md and run node assets-studio in the background.
 npx --yes github:omrlw/assets-studio
 ```
 
-Both open your browser and add one folder. Your app’s dependencies and instructions stay untouched.
+Both open the viewer and add one folder. Your app’s dependencies and instructions stay untouched.
+
+- `assets-studio/AGENTS.md` holds the design instructions.
+- `assets-studio/assets/` starts empty.
+
+## Design in chat
+
+Try three pricing cards. “In Assets Studio” tells your agent where to work.
 
 ```text
-landing/
-└── assets-studio/      Local viewer
-    ├── AGENTS.md       Design instructions
-    └── assets/         Your designs, empty at first
+Design three pricing card variations in Assets Studio.
+Save each as a standalone HTML file in assets-studio/assets/.
 ```
 
-**Design in chat** · Add “in Assets Studio” to your request and point your agent to the canvas folder.
+Each variant is a file you can edit, version and reuse.
 
-> Design three pricing card variations in Assets Studio. Save each as a standalone HTML file in `assets-studio/assets/`.
+## Compare UI components side by side
 
-## Preview and export
+Test the cards in your browser, then ask in chat, “Make the price larger on the second card.”
 
-Select a design and click **Preview**. Compare with ← → and return with Esc.
+Select a design and click **Preview**. Switch with ← → and return with Esc.
 
-![Beat in Preview with SVG and PNG export options.](.github/gallery.png)
+![Beat in Preview with SVG and PNG in the Copy as menu.](.github/gallery.png)
 
 - **Download** originals individually or together as a ZIP.
 - **Copy** code into your project or paste an SVG into Figma.
 - **Copy ▾** offers PNG and, for compatible designs, SVG.
 
-## Stop and reopen
+## Stop and reopen offline
 
 Closing the tab keeps the viewer running. Reopen the URL from your terminal or ask your agent for it.
 
-| Action | Terminal in your project root | AI agent |
-| --- | --- | --- |
-| Stop | Ctrl+C in the running terminal | “Stop Assets Studio.” |
-| Start again, even offline | `node assets-studio` | “Start Assets Studio.” |
+- **Stop** with Ctrl+C or ask your agent to stop Assets Studio.
+- **Restart** with `node assets-studio` from your project root.
 
-Your files stay on disk. Open v1.0 designs with `node assets-studio assets/studio`.
+For v1.0 designs, run `node assets-studio assets/studio`.
 
-## Native by design
+## Run the examples
 
-Draw vectors in SVG, build layouts with HTML and CSS, or animate with JavaScript, Canvas and WebGL shaders. The local Node.js viewer has no runtime dependencies, build step, AI calls or telemetry.
+In a clone, run `node server.js` and open the printed URL to explore `assets/`.
 
-Only preview HTML you trust. Scripts run automatically.
-
-Try the examples in a clone with `node server.js`. Open the printed URL.
+**Only preview HTML you trust.** Scripts run automatically.
 
 [Daylight](assets/02-Actions/01-Daylight.html) · [Love](assets/00-components/02-Love.html) · [Takeoff](assets/02-Actions/03-Takeoff.html) · [Side A](assets/01-Sound/01-Side-A.html) · [Beat](assets/03-Ink-Crew/01-Beat.svg) · [Mixtape](assets/01-Sound/02-Mixtape.html)
+
+Use SVG or standalone HTML with CSS, JavaScript, Canvas 2D, WebGL or WebGL2 shaders.
+
+The local viewer needs no extra packages or build step. It makes no AI calls, uses no tokens and sends no telemetry. Your agent may use tokens.
 
 ## Support Assets Studio
 
