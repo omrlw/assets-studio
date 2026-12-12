@@ -1,4 +1,4 @@
-![Assets Studio — The local design canvas for AI coding agents](assets/06-Actions/Banner.svg)
+![Assets Studio — The local design canvas for AI coding agents](assets/02-Actions/Banner.svg)
 
 <p align="center">
   <strong>Chat is the editor. Assets Studio is the canvas. Files are the source of truth.</strong>
