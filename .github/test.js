@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -17,7 +17,8 @@ const html = '<!doctype html><title>Demo</title><h1>Hello</h1><canvas></canvas>'
 async function workspace(t) {
   const dir = await mkdtemp(join(tmpdir(), 'open-canvas-'));
   t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 3 }));
-  return dir;
+  // The history store requires canonical paths. Runner temp directories can be aliases.
+  return realpath(dir);
 }
 
 test('packed CLI and desktop lifecycle keep the runtime outside projects', { timeout: 45000 }, async t => {

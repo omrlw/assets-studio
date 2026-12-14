@@ -7,9 +7,9 @@
   "author": "omrlw",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/omrlw/assets-studio.git"
+    "url": "git+https://github.com/omrlw/open-canvas.git"
   },
-  "homepage": "https://github.com/omrlw/assets-studio#readme",
+  "homepage": "https://github.com/omrlw/open-canvas#readme",
   "keywords": [
     "design",
     "ai-agents",

@@ -4,7 +4,7 @@ Design alongside your chat. Open Canvas watches a local folder of standalone des
 
 ## Windows
 
-1. Run **OpenCanvasSetup.exe** once. It installs the app and its private Node runtime for your Windows account and adds **Open Canvas** to Start.
+1. Download and run [OpenCanvasSetup.exe](https://github.com/omrlw/open-canvas/releases/latest/download/OpenCanvasSetup.exe) for Windows x64. It installs the app and its private Node runtime for your Windows account and adds **Open Canvas** to Start.
 2. Choose **Open folder…** or a recent project. Use **Copy link** for the browser inside Codex or **Open in browser** for your default browser.
 3. Open that project in your agent. Ask it to “Design three pricing cards in Open Canvas.” If the project has its own instructions, use **Copy instructions** on the empty canvas to tell the agent where to save files.
 4. Keep the app minimized while you work. **Stop**, switching projects or closing the app stops the current server. Closing a browser tab leaves it running.
