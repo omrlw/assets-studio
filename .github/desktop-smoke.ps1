@@ -5,12 +5,20 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $setup = (Resolve-Path 'dist/OpenCanvasSetup.exe').Path
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
-$zip = [IO.Compression.ZipArchive]::new($assembly.GetManifestResourceStream('canvas.zip'))
+$archive = $assembly.GetManifestResourceStream('canvas.zip')
+$sha = [Security.Cryptography.SHA256]::Create()
+try {
+    $hash = [BitConverter]::ToString($sha.ComputeHash($archive)).Replace('-','')
+    if ($hash -ne (Get-FileHash -LiteralPath 'dist/canvas.zip').Hash) { throw 'Portable ZIP differs from the embedded package' }
+} finally { $sha.Dispose() }
+$archive.Position = 0
+$zip = [IO.Compression.ZipArchive]::new($archive)
 $folder = Join-Path ([IO.Path]::GetTempPath()) ('oc-install-' + [guid]::NewGuid())
 $install = New-Item -ItemType Directory -Path $folder
 $manifest = Get-Content -Raw package.json | ConvertFrom-Json
 $expected = @($manifest.files) + @('LICENSE','package.json','Open Canvas.exe','node.exe','NODE-LICENSE.txt')
 try {
+    if (Compare-Object (Get-ChildItem -LiteralPath 'dist/Open Canvas').Name $expected) { throw 'Unexpected portable files' }
     if (Compare-Object $zip.Entries.FullName $expected) { throw 'Unexpected installer payload' }
     foreach ($entry in $zip.Entries) {
         if ($entry.Name -ne $entry.FullName) { throw 'Unexpected archive path' }
@@ -34,7 +42,7 @@ try {
         $line = $child.StandardOutput.ReadLineAsync()
         if (!$line.Wait(5000) -or $line.Result -notmatch '(http://127\.0\.0\.1:\d+/open-canvas/\w+/)') { throw 'Launch failed' }
         $url = $Matches[1]
-        foreach ($route in @('','studio.js','studio.css','annotations.js','geometry.js')) {
+        foreach ($route in @('','studio.js','studio.css','annotations.js','geometry.js','context.js', 'notes.js', 'portability.js', 'clipboard.js', 'comparison.js', 'history.js', 'workspace.js','rendering.js','inspect.js','extract.js','svg-export.js','zip.js')) {
             if ((Invoke-WebRequest -UseBasicParsing -Uri ($url+$route) -TimeoutSec 5).StatusCode -ne 200) { throw "Missing $route" }
         }
         $child.StandardInput.Close()

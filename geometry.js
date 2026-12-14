@@ -8,10 +8,17 @@ export function bounds(items) {
   return { x, y, w: Math.max(...items.map(a => a.x + a.w)) - x, h: Math.max(...items.map(bottom)) - y - caption };
 }
 
+export function overlaps(a, b, x = 0, y = 0) {
+  const gap = clearance - 0.001;
+  return a.x + x < b.x + b.w + gap && a.x + a.w + x > b.x - gap &&
+    a.y + y < bottom(b) + gap && bottom(a) + y > b.y - gap;
+}
+
 // Resolve a collision by testing the nearest obstacle boundaries first. Stop on the
 // first clear position. A bounded search falls back to unobstructed outer edges.
-export function settle(items, obstacles, dx = 0, dy = 0, lock = '') {
+export function settle(items, obstacles, dx = 0, dy = 0, lock = '', index) {
   if (!items.length || !obstacles.length) return { dx, dy };
+  if (!index && obstacles.length > 100 && items.length > 1) index = spatialIndex(obstacles);
   const seen = new Set(),
     queue = [];
   const add = (x, y) => {
@@ -28,14 +35,9 @@ export function settle(items, obstacles, dx = 0, dy = 0, lock = '') {
     const { dx: x, dy: y } = queue.pop();
     let blocked = false;
     outer: for (const a of items) {
-      for (const b of obstacles) {
-        if (
-          a.x + x >= b.x + b.w + clearance - 0.001 ||
-          a.x + a.w + x <= b.x - clearance + 0.001 ||
-          a.y + y >= bottom(b) + clearance - 0.001 ||
-          bottom(a) + y <= b.y - clearance + 0.001
-        )
-          continue;
+      const candidates = index ? index.near({ x: a.x + x, y: a.y + y, w: a.w, h: a.h }) : obstacles;
+      for (const b of candidates) {
+        if (!overlaps(a, b, x, y)) continue;
         if (lock !== 'x') {
           add(b.x - a.x - a.w - clearance, y);
           add(b.x + b.w + clearance - a.x, y);
@@ -134,4 +136,30 @@ export function pack(items, available, gap = 32) {
     if (tail.end > end) skyline.splice(i + 1, 0, { ...tail, x: end });
     return [left, top];
   });
+}
+
+// Rebuild only at the start of a gesture or placement pass, never per pointer move.
+export function spatialIndex(items) {
+  const cells = new Map();
+  function visit(box, margin, callback) {
+    const left = Math.floor((box.x - margin) / 640), top = Math.floor((box.y - margin) / 640);
+    const right = Math.floor((box.x + box.w + margin) / 640), end = Math.floor((bottom(box) + margin) / 640);
+    if ((right - left + 1) * (end - top + 1) > 4096) return false;
+    for (let y = top; y <= end; y++) for (let x = left; x <= right; x++) callback(x + ',' + y);
+    return true;
+  }
+  function add(item) {
+    visit(item, 0, key => {
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(item);
+    });
+  }
+  items.forEach(add);
+  function near(box, margin = clearance) {
+    const found = new Set();
+    return visit(box, margin, key => {
+      for (const item of cells.get(key) || []) found.add(item);
+    }) ? found : items;
+  }
+  return { add, near };
 }

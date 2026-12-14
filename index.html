@@ -10,6 +10,9 @@
 </head>
 <body>
   <svg hidden aria-hidden="true">
+    <symbol id="favorite" viewBox="0 0 24 24"><path d="m12 3 2.8 5.9 6.5 1-4.7 4.6 1.1 6.5-5.7-3-5.7 3 1.1-6.5-4.7-4.6 6.5-1Z"/></symbol>
+    <symbol id="approved" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="locked" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="image-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-4 3 2 4-5 5 5"/></symbol>
     <symbol id="free-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="7" rx="1.5"/><rect x="15" y="6" width="6" height="8" rx="1.5"/><rect x="6" y="14" width="6" height="7" rx="1.5"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
@@ -23,14 +26,17 @@
     <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
     <symbol id="vector" viewBox="0 0 24 24"><path d="m3 3 14 4 2 8-4 4-8-2ZM3 3l7 7m3 10 7-7"/><circle cx="11.5" cy="11.5" r="2"/></symbol>
   </svg>
+  <template id="mark-icon"><svg aria-hidden="true"><use/></svg></template>
   <template id="asset">
     <div class="tile">
       <button class="caption" aria-pressed="false"><svg aria-hidden="true"><use/></svg><span></span><small></small></button>
       <div class="art"></div>
+    </div>
+  </template>
+  <template id="resize-handles">
       <button data-resize="x" aria-label="Resize width" title="Drag to resize width · Double-click to reset"></button>
       <button data-resize="y" aria-label="Resize height" title="Drag to resize height · Double-click to reset"></button>
       <button data-resize="xy" aria-label="Resize design" title="Drag to resize · Shift for proportions · Double-click to reset"></button>
-    </div>
   </template>
   <template id="html"><iframe sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe></template>
   <template id="svg"><img alt="" decoding="async"></template>
@@ -72,6 +78,7 @@
       </nav>
       <div class="status">
         <span id="connection" role="status">Connecting…</span>
+        <button id="commands" title="Quick actions (Ctrl+K)" aria-label="Quick actions" aria-keyshortcuts="Control+k Meta+k"><svg viewBox="0 0 24 24"><path d="M9 9H6a3 3 0 1 1 3-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3Z"/></svg></button>
         <button id="support" title="Support Open Canvas" aria-label="Support Open Canvas" popovertarget="support-links">
           <svg aria-hidden="true"><use href="#heart"/></svg>
         </button>
@@ -110,22 +117,21 @@
         </div>
       </div>
       <div class="panel tools" role="group" aria-label="Canvas tools">
-        <button id="cursor" aria-pressed="true" aria-label="Cursor" title="Cursor (V) · Drag empty space to select · Hold Space to pan" aria-keyshortcuts="V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 10-7 1-4 7Z" fill="currentColor"/></svg></button>
-        <button id="select" aria-pressed="false" aria-label="Select" title="Select an element or drag a region (S)" aria-keyshortcuts="S"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 4"/><path d="M9 9h6v6H9Z"/></svg></button>
-        <button id="hand" title="Hand (H) · Pan with the middle mouse button" aria-label="Hand" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 13V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-5-2-6.5-4.5L2 12a1.6 1.6 0 0 1 2.5-1.9Z"/></svg></button>
+        <button id="cursor" aria-pressed="true" aria-label="Cursor" title="Cursor (V) · Click, type and scroll in the design" aria-keyshortcuts="V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 10-7 1-4 7Z" fill="currentColor"/></svg></button>
+        <button id="select" aria-pressed="false" aria-label="Select" title="Select (S) · Inspect an element or drag a region" aria-keyshortcuts="S"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 4"/><path d="M9 9h6v6H9Z"/></svg></button>
+        <button id="hand" aria-keyshortcuts="H" title="Hand (H) · Pan with the middle mouse button" aria-label="Hand" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 13V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-5-2-6.5-4.5L2 12a1.6 1.6 0 0 1 2.5-1.9Z"/></svg></button>
         <button id="note" title="Add Markdown note (N)" aria-label="Notes" aria-pressed="false" aria-keyshortcuts="N" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#note-icon"/></svg></button>
-        <button id="interact" title="Interact (I) · Test the design" aria-label="Interact" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m9 8 12 7-5 1 3 5-3 1-3-5-4 3Z"/><path d="M5 13a6 6 0 1 1 9-9"/></svg></button>
+        <button id="preview" title="Focus (F)" aria-label="Focus" aria-keyshortcuts="F" disabled><svg aria-hidden="true"><use href="#expand"/></svg></button>
         <hr>
         <button id="zoom-out" title="Zoom out (Ctrl+−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
         <button id="zoom-reset" title="Reset zoom (Ctrl+0)">100%</button>
         <button id="zoom-in" title="Zoom in (Ctrl++)"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
-        <hr>
+        <hr class="background-divider">
         <input type="radio" name="background" value="light" title="Light canvas" checked>
         <input type="radio" name="background" value="dark" title="Dark canvas">
         <input type="radio" name="background" value="transparent" title="Transparency grid">
         <hr>
-        <button id="preview" title="Focus (F)" disabled><svg><use href="#expand"/></svg><span>Focus</span></button>
-        <button id="compare" title="Compare selected designs (C)" aria-label="Compare" hidden><svg viewBox="0 0 24 24"><rect x="2" y="4" width="8" height="16" rx="2"/><rect x="14" y="4" width="8" height="16" rx="2"/></svg></button>
+        <button id="compare" aria-keyshortcuts="C" title="Compare selected designs (C)" aria-label="Compare" hidden><svg viewBox="0 0 24 24"><rect x="2" y="4" width="8" height="16" rx="2"/><rect x="14" y="4" width="8" height="16" rx="2"/></svg></button>
         <button id="arrange" title="Align and distribute" aria-label="Align and distribute" hidden><svg viewBox="0 0 24 24"><path d="M3 3v18M7 6h13v4H7zM7 14h9v4H7z"/></svg></button>
         <div id="devices">
           <select id="device" aria-label="Viewport width" title="Viewport width">
@@ -137,7 +143,7 @@
           </select>
           <input id="custom-width" type="number" min="160" max="4096" value="1024" aria-label="Custom width in pixels" hidden>
         </div>
-        <select id="comparison" aria-label="Comparison layout" hidden><option>Grid</option><option>Side by side</option><option>Switch</option></select>
+        <select id="comparison" aria-label="Comparison layout" hidden><option>Grid</option><option>Side by side</option><option>Switch</option><option>Before / After</option><option>Slider</option><option>Opacity</option><option>Difference</option></select>
         <button id="sync-scroll" aria-pressed="true" title="Synchronize page scrolling" hidden>Sync</button>
         <div id="stepper" hidden>
           <button id="prev" title="Previous asset (←)"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -145,6 +151,7 @@
         </div>
       </div>
       <div class="panel actions">
+        <button id="selection-tools" aria-controls="context" hidden title="Selection actions · Context Preview, variations, properties and history" aria-label="Selection actions" aria-haspopup="menu"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></svg></button>
         <button id="copy-ai" title="Copy a prompt for your chat" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h7m8 10v3a2 2 0 0 1-2 2h-9l-6 4V5Z"/><path d="m8 9 3 3-3 3m10-13 1.3 3.7L23 7l-3.7 1.3L18 12l-1.3-3.7L13 7l3.7-1.3Z"/></svg>Copy to AI</button>
         <button id="copy" title="Copy original source" disabled>
           <svg><use href="#copy-icon"/></svg>Copy
@@ -195,8 +202,13 @@
         <button id="pins" aria-pressed="true">Pins</button>
       </div>
       <div id="comments"></div>
-      <button id="copy-notes">Copy open notes to AI</button>
+      <div class="row"><button id="preview-notes">Preview</button><button id="copy-notes">Copy open notes to AI</button></div>
     </section>
+    <div id="comparison-tools" class="panel" hidden>
+      <input id="blend" type="range" aria-label="Comparison divider or opacity" value="50" hidden>
+      <button id="flip">Swap</button><button id="freeze-pair" aria-pressed="false">Pause</button>
+      <button id="recover" hidden>Versions</button>
+    </div>
     <div id="context" class="panel" role="menu" popover></div>
     <input hidden type="file" multiple id="import" accept=".svg,.html,.png,.jpeg,.jpg,.webp,.md,.txt">
     <p id="feedback" role="status"></p>
@@ -209,8 +221,9 @@
     <p>Dragging a title starts a free layout. Use the layout icon beside Pause to group by folder or return to your free arrangement.</p>
     <p>Click a title and press Ctrl+C. Point to a spot and press Ctrl+V to create an independent file. In All assets, copies stay in their source folders. In a folder, copies go there.</p>
     <p>Press <strong>N</strong> and click a design, drag a region or click empty space. Right-click for more actions. Hold Alt while moving to bypass snapping. Double-click a note to edit.</p>
-    <p>In Canvas, hover, click and scroll directly inside a live design. Click its title to select it without interacting. Choose <strong>Focus</strong> to test another width. Use <strong>Select</strong> to pick an element or drag a region. Use <strong>Copy to AI</strong> to start a prompt. Paste it into chat and finish the request.</p>
-    <p>Use <strong>Hand</strong> to pan across designs. In Focus, <strong>Interact</strong> is on by default. Use the link icon beside the filename to reopen this design.</p>
+    <p>Use <strong>Cursor</strong> to click, type and scroll inside a live design. Click its title to select the whole design. Use <strong>Select</strong> to inspect an element or drag a region. Choose <strong>Copy to AI</strong> to start a prompt, then paste it into chat and finish the request.</p>
+    <p>Use <strong>Hand</strong> to pan across designs. <strong>Focus</strong> opens with Cursor active so you can test the design at different widths. Use the link icon beside the filename to reopen this design.</p>
+    <p><strong>Ctrl/Cmd+K</strong> opens Quick actions. Right-click Copy to AI to edit the prompt or choose Detailed. Right-click a caption for history, favorites, approval and locks.</p>
     <p>Only preview designs you trust. Scripts run automatically. <strong>Pause</strong> shows stills instead.</p>
     <p>In Canvas, drag the corner or side handles to resize a selected design. Hold Shift to keep proportions. Double-click a handle to reset. Sizes stay in this browser.</p>
     <p>Drag on empty space to select designs. Hold Shift to add or Ctrl to toggle. Drag any selected title to move the group. Press Esc to cancel a drag. Drop on a sidebar folder to move files, or on All assets to return them to the root.</p>
@@ -219,7 +232,7 @@
     <p>Use ⌘ instead of Ctrl on Mac. Click a title or the canvas to use shortcuts after interacting with a design.</p>
     <h3>Navigate and select</h3>
     <dl>
-      <dt>Cursor · Select · Hand · Interact · Search</dt><dd>V · S · H · I · /</dd>
+      <dt>Cursor · Select · Hand · Notes · Search</dt><dd>V · S · H · N · /</dd>
       <dt>Pan in any direction</dt><dd>Middle drag · Space + drag</dd>
       <dt>Scroll vertically · Horizontally</dt><dd>Wheel · Shift + wheel</dd>
       <dt>Navigate · Extend selection</dt><dd>Arrows · Shift + arrows</dd>
@@ -244,6 +257,7 @@
       <dt>Rename · Save</dt><dd>F2 or double-click · Enter</dd>
       <dt>New folder · Move to Trash</dt><dd>Ctrl + Shift + N · Delete</dd>
     </dl>
+    <p>Use the three dots beside Copy to AI for Context Preview, Create variation, visual references and Version history. Select an inner element for Design properties. Select two designs and press C to compare. Find workspace export and import with Ctrl+K.</p>
     <p>Copy includes each original with its path for multiple selections. The arrow beside Copy offers other formats, including PNG. In Trash, select files and click Restore.</p>
     <p>Browsers can reserve shortcuts, especially Ctrl + Shift + N, Ctrl + Shift + C and Ctrl + D. Use + beside Folders, the filename or folder copy icon, and the toolbar buttons instead.</p>
   </dialog>

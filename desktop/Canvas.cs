@@ -20,6 +20,7 @@ sealed class Canvas : Form {
     readonly Button pick, copy, launch, stop;
     readonly Button[] rows = new Button[5];
     Process server;
+    int session;
 
     [STAThread]
     static void Main() {
@@ -112,23 +113,27 @@ sealed class Canvas : Form {
     }
 
     void Stop() {
+        session++;
         var child = server;
         server = null;
         if (child != null) {
             try {
                 if (!child.HasExited) child.StandardInput.Close();
-                if (!child.WaitForExit(800)) child.Kill();
+                if (!child.WaitForExit(1200)) { child.Kill(); child.WaitForExit(800); }
             } catch (InvalidOperationException) { }
+              catch (IOException) { if (!child.HasExited) child.Kill(); }
             finally { child.Dispose(); }
         }
         Ready(false);
         project.Text = "Choose a project folder";
+        hints.SetToolTip(project, null);
         status.Text = "Server stopped.";
     }
 
     async Task Open(string path) {
         if (!Directory.Exists(path)) { status.Text = "Folder unavailable. Choose another folder."; return; }
         Stop();
+        int current = session;
         project.Text = path;
         hints.SetToolTip(project, path);
         status.Text = "Opening project…";
@@ -148,7 +153,10 @@ sealed class Canvas : Form {
             server = child;
             Ready(false);
             child.BeginErrorReadLine();
-            string line = await child.StandardOutput.ReadLineAsync();
+            var ready = child.StandardOutput.ReadLineAsync();
+            if (await Task.WhenAny(ready, Task.Delay(10000)) != ready)
+                throw new IOException("Startup timed out. Try opening the project again.");
+            string line = await ready;
             if (server != child) return;
             Uri url;
             if (line == null || !Uri.TryCreate(line.Split(' ').Last(), UriKind.Absolute, out url) ||
@@ -158,16 +166,22 @@ sealed class Canvas : Form {
             status.Text = "Live on this device. Close the window to stop.";
             recent.RemoveAll(p => string.Equals(path, p, StringComparison.OrdinalIgnoreCase));
             recent.Insert(0, path);
+            if (recent.Count > rows.Length) recent.RemoveRange(rows.Length, recent.Count - rows.Length);
             ShowRecent();
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(history));
-                File.WriteAllLines(history, recent.Take(rows.Length));
+                var temp = history + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try {
+                    File.WriteAllLines(temp, recent.Take(rows.Length));
+                    if (File.Exists(history)) File.Replace(temp, history, null);
+                    else File.Move(temp, history);
+                } finally { if (File.Exists(temp)) File.Delete(temp); }
             } catch (IOException) { status.Text = "Live. Could not save recent folders."; }
               catch (UnauthorizedAccessException) { status.Text = "Live. Could not save recent folders."; }
             await child.StandardOutput.ReadToEndAsync();
             if (server == child) throw new IOException("Server stopped.");
         } catch (Exception ex) {
-            if (server != child && server != null) return;
+            if (session != current || IsDisposed) return;
             if (server == child) Stop();
             else child.Dispose();
             if (!IsDisposed) status.Text = error ?? ex.Message;

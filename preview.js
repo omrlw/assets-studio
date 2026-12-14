@@ -1,3 +1,4 @@
+(() => {
 // Keep scrolling inside this document, including at its boundaries. Constructed
 // stylesheets stay out of snapshots and leave the design's DOM untouched.
 {
@@ -46,16 +47,20 @@ addEventListener(
     !event.target.closest?.('input, textarea, select');
   addEventListener('keydown', event => {
     if (!available(event) || event.isComposing || event.altKey) return;
+    if (['ArrowLeft', 'ArrowRight'].includes(event.key) && !event.ctrlKey && !event.metaKey)
+      parent.postMessage({ present: event.key }, location.origin);
     if (event.key === 'Escape') parent.postMessage('back-to-grid', location.origin);
   });
   if (location.search) {
-    let canvasMode = location.search.endsWith('&run');
+    let canvasMode = location.search.endsWith('&run') || location.search.endsWith('&capture');
     // Notes and Select load an inspection frame. Keep its starting point in sync
     // with native page scrolling before the switch. Inspection has its own listener.
+    const paused = new WeakSet();
+    let inspecting = !canvasMode;
     if (canvasMode) {
       let pending = false;
       addEventListener('scroll', () => {
-        if (pending) return;
+        if (pending || inspecting) return;
         pending = true;
         requestAnimationFrame(() => {
           pending = false;
@@ -64,8 +69,28 @@ addEventListener(
       });
     }
     addEventListener('message', ({ source, origin, data }) => {
-      if (source === parent && origin === location.origin && typeof data?.canvasMode === 'boolean')
-        canvasMode = data.canvasMode;
+      if (source !== parent || origin !== location.origin) return;
+      if (typeof data?.canvasMode === 'boolean') canvasMode = data.canvasMode;
+      if (data?.inspect === 'restore' && !inspecting) scrollTo(data.x, data.y);
+      if (!inspecting && Array.isArray(data?.activate)) {
+        inspecting = true;
+        for (const text of data.activate) {
+          const script = document.createElement('script');
+          script.textContent = text;
+          document.head.append(script);
+        }
+      }
+      if (typeof data?.paused === 'boolean') {
+        for (const animation of document.getAnimations()) {
+          if (data.paused && animation.playState === 'running') {
+            animation.pause();
+            paused.add(animation);
+          } else if (!data.paused && paused.has(animation)) {
+            animation.play();
+            paused.delete(animation);
+          }
+        }
+      }
     });
     // A design may own keyboard focus after a click. Native selections and
     // editable controls continue using the browser's own clipboard behavior.
@@ -100,21 +125,79 @@ addEventListener(
     { passive: false }
   );
 }
-addEventListener('message', ({ source, data, ports: [port] }) => {
-  const still = data === 'still';
-  if (source !== parent || (!still && data !== 'snapshot') || !port) return;
-  const canvases = [...document.querySelectorAll('canvas')];
-  const capture = () => {
-    if (
-      !still &&
-      canvases.length === 1 &&
-      canvases[0].parentElement === document.body &&
-      document.body.querySelectorAll(':scope > :not(script, style)').length === 1
-    ) {
-      return canvases[0].toBlob(blob => port.postMessage(blob));
+// Wait only for unsettled documents. Observe an empty mount point for a bounded time.
+let initialPaint;
+function visualReady() {
+  return initialPaint ??= waitForPaint();
+}
+async function waitForPaint() {
+  await document.fonts.ready;
+  const body = document.body;
+  const ready = () => {
+    const text = body.innerText.trim();
+    if (body.matches('[aria-busy=true]') || /^(?:loading|cargando|initializing)[. …]*$/i.test(text)) return false;
+    return text ||
+    body.querySelector('svg :is(path,rect,text,circle,use,image,polygon,line),img,canvas,video,input,button') ||
+    Array.prototype.slice.call(body.getElementsByTagName('*'), 0, 48).some(el => {
+      if (!el.getBoundingClientRect().height) return false;
+      const css = getComputedStyle(el);
+      return css.backgroundImage !== 'none' || css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.boxShadow !== 'none';
+    });
+  };
+  if (!ready()) await new Promise(resolve => {
+    const observer = new MutationObserver(() => { if (ready()) done(); });
+    const timer = setTimeout(done, 950);
+    function done() { observer.disconnect(); clearTimeout(timer); resolve(); }
+    observer.observe(body, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  if (location.search.endsWith('&capture')) {
+    // Skip the invisible lead-in of entrance animations in disposable frames only.
+    for (const animation of document.getAnimations()) {
+      const timing = animation.effect?.getComputedTiming();
+      if (!timing || animation.playState !== 'running' || !Number.isFinite(timing.duration)) continue;
+      const time = timing.delay + timing.duration * (timing.iterations === 1 ? 0.85 : 0.35);
+      if (animation.currentTime < time) animation.currentTime = time;
     }
+  }
+  await document.fonts.ready;
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+}
+addEventListener('message', async ({ source, origin, data, ports: [port] }) => {
+  if (source !== parent || origin !== location.origin || data?.capture !== 'still' || !port) return;
+  const limit = Math.max(64, Math.min(4096, Number(data.limit) || 512));
+  const capture = () => {
+    const canvases = [...document.querySelectorAll('canvas')];
+    let painted = !canvases.length;
     const root = document.documentElement.cloneNode(true);
-    if (still) {
+    {
+      const controls = document.querySelectorAll('input,textarea,select');
+      root.querySelectorAll('input,textarea,select').forEach((copy,i) => {
+        const field = controls[i];
+        if (field.type === 'password' || field.type === 'file') copy.removeAttribute('value');
+        else if (field.localName === 'textarea') copy.textContent = field.value;
+        else if (field.localName === 'select')
+          [...copy.options].forEach((option,j) => option.toggleAttribute('selected', field.options[j].selected));
+        else {
+          copy.setAttribute('value', field.value);
+          copy.toggleAttribute('checked', field.checked);
+        }
+      });
+      // CSSOM updates (insertRule, adopted sheets) need not exist in the markup.
+      const styles = document.querySelectorAll('style');
+      root.querySelectorAll('style').forEach((copy,i) => {
+        const sheet = styles[i].sheet;
+        if (sheet?.disabled) { copy.remove(); return; }
+        if (sheet) {
+          copy.textContent = [...sheet.cssRules].map(rule => rule instanceof CSSMediaRule
+            ? matchMedia(rule.conditionText).matches ? [...rule.cssRules].map(r => r.cssText).join('\n') : ''
+            : rule.cssText).join('\n');
+        }
+      });
+      for (const sheet of document.adoptedStyleSheets.slice(1)) {
+        const copy = document.createElement('style');
+        copy.textContent = [...sheet.cssRules].map(r => r.cssText).join('\n');
+        root.querySelector('head').append(copy);
+      }
       // Preserve the displayed keyframe without changing the running document.
       const animations = document.getAnimations();
       if (animations.length) {
@@ -137,7 +220,7 @@ addEventListener('message', ({ source, data, ports: [port] }) => {
       // In a foreignObject the body's background no longer paints the viewport.
       const page = getComputedStyle(document.documentElement);
       if (page.backgroundColor === 'rgba(0, 0, 0, 0)' && page.backgroundImage === 'none') {
-        root.style.minHeight = '100%';
+        if (parseFloat(page.height) < innerHeight) root.style.minHeight = '100%';
         root.style.background = getComputedStyle(document.body).background;
         root.querySelector('body').style.background = 'transparent';
       }
@@ -145,12 +228,17 @@ addEventListener('message', ({ source, data, ports: [port] }) => {
     }
     root.querySelectorAll('canvas').forEach((canvas, i) => {
       let bitmap = canvases[i];
-      if (still && bitmap.width && bitmap.height) {
-        const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+      if (bitmap.width && bitmap.height) {
+        const scale = Math.min(1, limit / Math.max(bitmap.width, bitmap.height));
         const small = document.createElement('canvas');
         small.width = Math.max(1, Math.round(bitmap.width * scale));
         small.height = Math.max(1, Math.round(bitmap.height * scale));
-        small.getContext('2d').drawImage(bitmap, 0, 0, small.width, small.height);
+        const ctx = small.getContext('2d');
+        ctx.drawImage(bitmap, 0, 0, small.width, small.height);
+        if (!painted) {
+          const pixels = ctx.getImageData(0, 0, small.width, small.height).data;
+          for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) { painted = true; break; }
+        }
         bitmap = small;
       }
       const image = document.createElement('img');
@@ -172,54 +260,43 @@ addEventListener('message', ({ source, data, ports: [port] }) => {
         image.style[prop] = css[prop];
       }
       image.src = bitmap.toDataURL();
+      if (bitmap !== canvases[i]) bitmap.width = bitmap.height = 0;
       canvas.replaceWith(image);
     });
-    port.postMessage(root.outerHTML);
+    if (!painted && !document.body.innerText.trim() && !document.body.querySelector('img,svg')) return null;
+    return root.outerHTML;
   };
-  // WebGL may discard its pixels immediately after painting. Capture on redraw.
-  const canvas = canvases.find(c => {
-    const gl = c.getContext('webgl2') || c.getContext('webgl');
-    return gl && !gl.getContextAttributes()?.preserveDrawingBuffer;
-  });
-  if (!canvas) return requestAnimationFrame(capture);
-  const width = canvas.style.width;
-  let resized = false;
-  const observer = new ResizeObserver(() => {
-    if (!resized) {
-      resized = true;
-      requestAnimationFrame(() => {
-        canvas.style.width = width;
-      });
-      return;
+  try {
+    await visualReady();
+    await document.fonts.ready;
+    // Read within a redraw, before non-preserved WebGL buffers are discarded.
+    function paint(retry) {
+      try {
+        const result = capture();
+        if (retry && !result) return setTimeout(() => requestAnimationFrame(() => paint(false)), 400);
+        port.postMessage(result);
+      } catch { port.postMessage(null); }
+      port.close();
     }
-    observer.disconnect();
-    clearTimeout(timer);
-    requestAnimationFrame(capture);
-  });
-  const timer = setTimeout(() => {
-    observer.disconnect();
-    canvas.style.width = width;
-    if (still) requestAnimationFrame(capture);
-    else port.postMessage(null);
-  }, 2000);
-  canvas.style.width = canvas.clientWidth + 1 + 'px';
-  observer.observe(canvas);
+    requestAnimationFrame(() => paint(true));
+  } catch { port.postMessage(null); port.close(); }
 });
 document.currentScript.remove();
 
-// One measurement after styles, fonts and images settle. Never observe design mutations.
-if (location.search) {
+// Measure once after paint. No persistent design observers.
+if (location.search && !location.search.endsWith('&capture')) {
   addEventListener(
     'load',
     async () => {
-      await document.fonts.ready;
+      await visualReady();
       const root = document.scrollingElement;
       if (!root || !document.body) return;
       const children = [...document.body.children].filter(el => el.offsetWidth || el.getBoundingClientRect().width);
       const rect = children.length === 1 && children[0].getBoundingClientRect();
       const svg = children.length === 1 && children[0].localName === 'svg' && children[0].viewBox?.baseVal;
       if (svg?.width && svg.height) return parent.postMessage({ measure: [svg.width, svg.height] }, location.origin);
-      const compact = rect && rect.width < innerWidth - 24 && rect.height > 0;
+      const compact = rect && rect.width < innerWidth - 24 && rect.height > 0 &&
+        rect.left >= 0 && rect.top >= 0 && rect.height < 1200;
       const w = compact ? rect.width + 32 : Math.max(root.scrollWidth, innerWidth);
       const h = compact ? rect.height + 32 : Math.max(root.scrollHeight, innerHeight);
       parent.postMessage({ measure: [Math.ceil(w), Math.ceil(h)], compact: !!compact }, location.origin);
@@ -238,3 +315,4 @@ addEventListener('contextmenu', event => {
   event.preventDefault();
   parent.postMessage({ context: true, x: event.clientX, y: event.clientY }, location.origin);
 });
+})();

@@ -11,6 +11,10 @@
     const names = element =>
       [
         element.id && '#' + CSS.escape(element.id),
+        ...['data-testid','data-id','aria-label','name','role'].map(attr => {
+          const value = element.getAttribute(attr);
+          return value && '[' + attr + '="' + CSS.escape(value) + '"]';
+        }),
         ...[...element.classList].slice(0, 3).map(name => '.' + CSS.escape(name))
       ].filter(name => name && name.length <= 48);
     const unique = value => {
@@ -57,14 +61,57 @@
         (node.localName === 'text' && node.textContent)
     );
   }
-  function resolve({ target, text }) {
+  function resolve({ target, text, tag }) {
     try {
       const nodes = document.querySelectorAll(target);
-      if (nodes.length !== 1) return;
-      const node = nodes[0];
-      if (text && target.includes(':nth-of-type') && label(node) !== text) return;
-      return node;
+      const node = nodes.length === 1 && nodes[0];
+      if (node && (!tag || node.localName === tag) &&
+        (/^#[^ >:]+$/.test(target) || (text ? label(node) === text : !target.includes(':nth-of-type')))) return node;
+      if (!text || !tag || !/^[a-z][\w-]*$/i.test(tag)) return;
+      const matches = [...document.getElementsByTagName(tag)].filter(el => label(el) === text);
+      if (matches.length === 1) return matches[0];
     } catch {}
+  }
+
+  function properties(node) {
+    const css = getComputedStyle(node);
+    const keys = ['background-color', 'background-image', 'color', 'font-family', 'font-size', 'font-weight',
+      'line-height', 'letter-spacing', 'border', 'border-radius', 'box-shadow', 'opacity', 'width', 'height',
+      'padding', 'margin', 'gap', 'display', 'align-items', 'justify-content', 'text-align', 'transform',
+      'grid-template-columns','flex-direction','align-self','font-style','text-shadow','transform-origin','object-fit'];
+    if (node instanceof SVGElement) keys.push('fill', 'stroke', 'stroke-width','stroke-linecap','stroke-linejoin','fill-opacity','stroke-opacity');
+    // Capture author declarations separately from computed values (including var() expressions).
+    const declarations = new Map();
+    const collect = style => {
+      if (!style) return;
+      for (const key of style) {
+        const value = style.getPropertyValue(key).trim();
+        if ((key.startsWith('--') || value.includes('var(')) && value.length < 300 && !/url\(/i.test(value)) {
+          declarations.set(key, value);
+        }
+      }
+    };
+    function rules(list) {
+      for (const rule of list) {
+        if (rule.media && !matchMedia(rule.media.mediaText).matches) continue;
+        if (rule.selectorText) {
+          try { if (node.matches(rule.selectorText)) collect(rule.style); } catch {}
+        } else if (rule.cssRules) rules(rule.cssRules);
+      }
+    }
+    for (const sheet of document.styleSheets) {
+      try { if (!sheet.disabled) rules(sheet.cssRules); } catch {}
+    }
+    collect(node.style);
+    keys.push(...[...css].filter(k => k.startsWith('--')).slice(0, 60));
+    return keys.flatMap(key => {
+      let value = css.getPropertyValue(key).trim();
+      if (!value || value.length > 320 || /url\(/i.test(value) ||
+          (!key.startsWith('--') && ['normal','none','rgba(0, 0, 0, 0)','0px none'].includes(value))) return [];
+      value = value.replace(/^rgb\((\d+), (\d+), (\d+)\)$/, (_, ...args) =>
+        '#' + args.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase());
+      return [[key, value]];
+    }).concat([...declarations].slice(0, 30).map(([key, value]) => ['∗' + key, value]));
   }
 
   // Select intercepts clicks, so forward scrolling only in this inspection mode.
@@ -93,12 +140,20 @@
 
   let picked,
     scheduled,
-    anchors = [];
+    anchorGeneration, anchors = [];
+  const resolved = new WeakMap();
   function locate() {
     send({
+      generation: anchorGeneration,
       anchors: anchors.map(link => {
-        const node = resolve(link);
-        return node ? bounds(node) : null;
+        let match = resolved.get(link);
+        if (!match?.node.isConnected) {
+          const node = resolve(link);
+          if (!node) return null;
+          match = { node, target: selector(node) };
+          resolved.set(link, match);
+        }
+        return { ...bounds(match.node), target: match.target };
       })
     });
   }
@@ -125,6 +180,10 @@
   addEventListener('message', ({ source, origin, data }) => {
     if (source !== parent || origin !== location.origin || !data?.inspect) return;
     const { inspect, x, y } = data;
+    if (inspect === 'properties') {
+      const target = resolve(data.link);
+      return send({ inspect, seq: data.seq, values: target ? properties(target) : [] });
+    }
     if (inspect === 'restore') return scrollTo({ left: x, top: y, behavior: 'instant' });
     if (inspect === 'scroll') return scrollPreview(data);
     if (inspect === 'clear') {
@@ -132,6 +191,7 @@
       return;
     }
     if (inspect === 'anchors') {
+      anchorGeneration = data.generation;
       anchors = data.links;
       return locate();
     }
@@ -145,7 +205,7 @@
         const element = link.target && resolve(link);
         if (!element) return null;
         picked = element;
-        return { rect: bounds(element), text: label(element) };
+        return { rect: bounds(element), text: label(element), target: selector(element) };
       });
       return send({ inspect: 'restored', seq: data.seq, results });
     }
@@ -153,7 +213,8 @@
     else if (inspect === 'child') node = [...(picked?.children ?? [])].find(el => el.getBoundingClientRect().width);
     else if (inspect === 'hover' || inspect === 'pick') node = document.elementFromPoint(x, y);
     else return;
-    if (!node || node === document.documentElement) return send({ inspect: 'missing', seq: data.seq });
+    if (!node || node === document.documentElement)
+      return send({ inspect: inspect === 'hover' ? 'hover' : 'missing', seq: data.seq });
     const rect = bounds(node);
     if (inspect === 'hover') return send({ inspect, rect, seq: data.seq, tag: node.localName });
     picked = node;
@@ -165,9 +226,7 @@
       rect,
       target,
       text,
-      tag: node.localName,
-      viewport: [innerWidth, innerHeight],
-      offset: [scrollX, scrollY]
+      tag: node.localName
     });
   });
   document.currentScript.remove();

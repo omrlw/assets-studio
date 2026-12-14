@@ -1,3 +1,4 @@
+import { versionStore, historyHandler } from './versions.js';
 import { changeLinks } from './annotations.js';
 import fs from 'node:fs';
 import {
@@ -22,13 +23,15 @@ import { pipeline } from 'node:stream/promises';
 const host = '127.0.0.1';
 const script = name => fs.readFileSync(join(import.meta.dirname, name), 'utf8');
 const previewEvents = '<script>\n' + script('preview.js') + '</script>';
+const diagnostics = '<script>' + script('diagnostics.js').replace(/^\s*\/\/.*$/gm, '').replace(/[\r\n]+/g, ' ') + '</script>';
 let inspector;
 
 // One index and watcher per active project. No installation or process management here.
-export async function startCanvas({ directory, prefix, port = 59521 }) {
+export async function startCanvas({ directory, prefix, port = 59521, historyRoot }) {
   directory = await realpath(directory);
   const project = createHash('sha256').update(directory).digest('hex').slice(0, 16);
   const base = '/open-canvas/' + project + '/';
+  const versions = versionStore(project, historyRoot);
   const fileBase = base + 'files/';
   const trash = join(directory, '.trash');
   const mime = {
@@ -43,8 +46,11 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     css: 'text/css'
   };
   const pages = new Map([[base, 'index.html']]);
-  for (const name of ['geometry.js', 'annotations.js', 'studio.css', 'studio.js', 'svg-export.js', 'zip.js'])
-    pages.set(base + name, name);
+  for (const name of [
+    'studio.css', 'studio.js', 'workspace.js', 'rendering.js', 'geometry.js', 'comparison.js',
+    'context.js', 'notes.js', 'annotations.js', 'portability.js', 'clipboard.js', 'history.js',
+    'inspect.js', 'extract.js', 'svg-export.js', 'zip.js'
+  ]) pages.set(base + name, name);
   const listeners = new Set();
   const files = new Map();
   const folderNames = new Set();
@@ -213,6 +219,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
       throw error;
     }
     if (restore) await cleanTrashParents(source);
+    await followHistory(res, [[from,next]]);
     schedule('rename', from);
     schedule('rename', next);
     res.end(JSON.stringify(restore ? next : original));
@@ -236,11 +243,12 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
   }
 
   // Publish complete files only. Copies must never share an inode with the original.
-  async function writeAsset(to, name, content, original) {
+  async function writeAsset(to, name, content, original, copySource) {
     const parent = to ? (original ? await checkedParent(to, false) : await checkedFolder(to)) : directory;
     const temp = join(parent, '.' + randomUUID() + '.tmp');
     try {
-      await writeFile(temp, content, { flag: 'wx' });
+      await writeFile(temp, content, { flag: 'wx', flush: !!original });
+      if (copySource && !(await readVersion(copySource))) throw new VersionConflict();
       if (original) {
         if (!(await readVersion(original))) throw new VersionConflict();
         await rename(temp, join(directory, original.path));
@@ -256,12 +264,12 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
   // Receipts identify the exact revisions created by this request, even before SSE catches up.
   async function receipt(res, paths, inline = false) {
     const items = [];
+    if (!inline && paths.length > 128) return;
     for (const path of paths) {
       const stat = await lstat(join(directory, path), { bigint: true });
       items.push(fileBase + path.split('/').map(encodeURIComponent).join('/') + version(stat));
     }
     if (inline) return paths.map((path, i) => ({ path, url: items[i] }));
-    if (paths.length > 128) return;
     res.setHeader('X-Revisions', items.map(url => url.slice(url.lastIndexOf('?'))).join(','));
   }
 
@@ -299,13 +307,20 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     res.end(JSON.stringify(path));
   }
 
+  async function followHistory(res, moves) {
+    await versions.move(moves).catch(() => res.setHeader('X-History-Conflict', '1'));
+  }
   // Only update structured note headers. A concurrent edit always wins.
   async function relink(res, moves) {
+    moves = moves.filter(([from, to]) => from !== to);
+    if (!moves.length) return;
+    const notes = [...files.values()].filter(file => file.format === 'md' && !inTrash(file));
+    await followHistory(res, moves);
     const paths = moves.map(([from, to]) => [prefix + from, prefix + to]);
     let conflicts = 0;
-    const scanned = new Set();
-    for (const original of [...files.values()]) {
-      if (inTrash(original) || original.format !== 'md') continue;
+    const rewritten = [];
+    for (const original of notes) {
+      if (!original.partial && !paths.some(([from]) => original.excerpt.includes(from))) continue;
       let file = original;
       try {
         const moved = moves.find(([from]) => file.path === from || file.path.startsWith(from + '/'));
@@ -317,30 +332,25 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
             throw new VersionConflict();
           file = { path, name: basename(path), url: version(stat) };
         }
-        if (scanned.has(file.path)) continue;
-        scanned.add(file.path);
-        const text = await readVersion(file, async handle => {
-          if ((await handle.stat()).size > 4 * 1024 * 1024) return;
+        const text = !original.partial ? original.excerpt : await readVersion(file, async handle => {
+          if ((await handle.stat()).size > 4 * 1024 * 1024) throw new VersionConflict();
           return handle.readFile('utf8');
         });
         if (!text) continue;
         const updated = changeLinks(text, paths);
         if (updated === text) continue;
-        if (savingNotes.has(file.path)) throw new VersionConflict();
-        savingNotes.add(file.path);
-        try {
-          await writeAsset(file.path.substring(0, file.path.lastIndexOf('/')), file.name, updated, file);
-        } finally {
-          savingNotes.delete(file.path);
-        }
+        await writeAsset(file.path.substring(0, file.path.lastIndexOf('/')), file.name, updated, file);
+        const stat = await lstat(join(directory,file.path), { bigint:true });
+        const revision = await inspect(file.path, stat, false);
+        if (revision?.url) rewritten.push(revision);
       } catch {
         conflicts++;
       }
     }
+    if (rewritten.length) publish(rewritten, new Map());
     if (conflicts) res.setHeader('X-Note-Conflicts', conflicts);
   }
 
-  const savingNotes = new Set();
   async function saveNote(req, res) {
     const note = await readJSON(req, res);
     if (res.writableEnded) return;
@@ -348,16 +358,11 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     let path;
     if (note.path !== undefined) {
       const file = files.get(note.path);
-      if (file?.format !== 'md' || inTrash(file) || file.url !== note.url || savingNotes.has(file.path)) {
+      if (file?.format !== 'md' || inTrash(file) || file.url !== note.url) {
         throw new VersionConflict();
       }
       const to = file.path.substring(0, file.path.lastIndexOf('/'));
-      savingNotes.add(file.path);
-      try {
-        path = await writeAsset(to, file.name, note.text, file);
-      } finally {
-        savingNotes.delete(file.path);
-      }
+      path = await writeAsset(to, file.name, note.text, file);
     } else {
       if (
         typeof note.to !== 'string' ||
@@ -393,7 +398,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
         const current = file.path.substring(0, file.path.lastIndexOf('/'));
         if (duplicate) {
           const path = await readVersion(file, handle =>
-            writeAsset(to === '/' ? current : to, file.name, handle.createReadStream({ autoClose: false }))
+            writeAsset(to === '/' ? current : to, file.name, handle.createReadStream({ autoClose: false }), null, file)
           );
           if (!path) throw new VersionConflict();
           moved.push(path);
@@ -402,7 +407,9 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     } catch (error) {
       if (!moved.length) throw error;
       // A later filesystem error must not hide earlier successful moves.
-      return res.writeHead(409).end(JSON.stringify(moved));
+      if (!duplicate) await relink(res, moved.map((path,i) => [items[i].path,path]));
+      const partial = batch.revisions ? await receipt(res, moved, true) : moved;
+      return res.writeHead(409).end(JSON.stringify(partial));
     }
     if (!duplicate)
       await relink(
@@ -511,8 +518,8 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     res.writeHead(204).end();
   }
 
-  // Read only the title. A single flush owns the buffer, even during a folder import.
-  const header = Buffer.alloc(16 * 1024);
+  // Reuse one header buffer per concurrent read.
+  const headers = [];
   const isDesign = path => /^\.(svg|html|png|jpe?g|webp|note\.md)$/i.test(extensionOf(path));
 
   // Ignore comments, scripts, styles and titles belonging to inline graphics.
@@ -526,7 +533,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
   }
 
   async function* withTitle(handle, format, title) {
-    const buffer = Buffer.alloc(header.length);
+    const buffer = Buffer.alloc(16 * 1024);
     const { bytesRead } = await handle.read(buffer);
     const text = buffer.toString('utf8', 0, bytesRead);
     const tag = titleTag(text, format);
@@ -552,7 +559,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
       }
     }
     const offset = Buffer.byteLength(text.slice(0, start));
-    if (text.slice(0, end).includes('\uFFFD') || offset + Buffer.byteLength(replacement) + 8 > header.length) {
+    if (text.slice(0, end).includes('\uFFFD') || offset + Buffer.byteLength(replacement) + 8 > 16 * 1024) {
       throw new VersionConflict();
     }
     yield buffer.subarray(0, offset);
@@ -564,8 +571,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
   async function renameAsset(req, res, file) {
     const title = decodeURIComponent(req.headers['x-asset-title'] ?? '').trim();
     const name = decodeURIComponent(req.headers['x-asset-name'] ?? '') || title + extensionOf(file.name);
-    if (invalidName(name) || extensionOf(name) !== extensionOf(file.name)) return res.writeHead(400).end();
-    if (invalidName(title) || Buffer.byteLength(name) > 255) {
+    if (invalidName(name) || invalidName(title) || extensionOf(name) !== extensionOf(file.name)) {
       return res.writeHead(400).end();
     }
     const source = join(directory, file.path);
@@ -577,7 +583,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
         const content = !['html', 'svg'].includes(file.format)
           ? handle.createReadStream({ autoClose: false })
           : withTitle(handle, file.format, title);
-        await writeFile(temp, content, { flag: 'wx' });
+        await writeFile(temp, content, { flag: 'wx', flush: true });
         return true;
       });
       if (!written || !(await readVersion(file))) throw new VersionConflict();
@@ -590,6 +596,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
         await rename(temp, target);
       } else {
         await placeFile(temp, target);
+        if (!(await readVersion(file))) throw new VersionConflict();
         await unlink(source);
       }
     } finally {
@@ -602,7 +609,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     res.end(JSON.stringify(next));
   }
 
-  async function inspect(path, stat) {
+  async function inspect(path, stat, retry) {
     const suffix = version(stat);
     if (files.get(path)?.url.endsWith(suffix)) return;
     const url = fileBase + path.split('/').map(encodeURIComponent).join('/') + suffix;
@@ -615,21 +622,33 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     ) {
       return { path, name, title: basename(name, extension), url, format, image: true };
     }
-    // Notes use their filename as title. Only visible notes need their body.
-    if (format === 'md' && (await realpath(join(directory, path))) === join(directory, path)) {
-      return { path, name, title: name.slice(0, -8), url, format };
-    }
     const text = await readVersion({ path, url }, async file => {
-      const { bytesRead } = await file.read(header);
-      return header.toString('utf8', 0, bytesRead);
+      const header = headers.pop() ?? Buffer.allocUnsafe(16 * 1024);
+      try {
+        const { bytesRead } = await file.read(header);
+        if (files.has(path) || !retry) {
+          if (bytesRead === 0 && !retry) throw new VersionConflict('Incomplete save');
+          if (version(await file.stat({ bigint: true })) !== suffix) throw new VersionConflict('Save in progress');
+        }
+        return header.toString('utf8', 0, bytesRead);
+      } finally {
+        headers.push(header);
+      }
     });
     if (text === undefined) return files.has(path) ? { path } : undefined;
+    if (format === 'md') {
+      const partial = stat.size > 4096n;
+      const excerpt = partial ? text.slice(0, 4096) : text;
+      return { path, name, title: name.slice(0, -8), url, format, excerpt, partial };
+    }
     const title =
       titleTag(text, format)?.[3].trim().replaceAll('&amp;', '&') || basename(name, extension).replace(/[-_]/g, ' ');
-    // Keep simple SVGs as images. An image cannot receive SVG hover or click events.
-    const liveSVG =
-      format === 'svg' &&
-      /:hover|:active|:focus|<script\b|\bon[a-z]+\s*=|\bbegin\s*=\s*["'][^"']*(?:click|mouse|pointer)/i.test(text);
+    // Classify from the title buffer. The still renderer checks the rest only on demand.
+    const scripted = /<script\b|\bon[a-z]+\s*=/i.test(text);
+    const animated = /@(?:-\w+-)?keyframes|\banimation(?:-name)?\s*:|<(?:animate\w*|set)\b/i.test(text);
+    const graphics = /<canvas\b|\bwebgl2?\b|gl_FragColor|shaderSource/i.test(text);
+    const dynamic = scripted || animated || graphics;
+    const liveSVG = format === 'svg' && (dynamic || /:hover|:active|:focus/i.test(text));
     const svgRoot = format === 'svg' && text.match(/<svg\b[^>]*>/i)?.[0];
     const viewBox =
       svgRoot &&
@@ -643,7 +662,10 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     return {
       path,
       name,
-      title: structuredClone(title),
+      title: title.slice(0, 512),
+      heavy: stat.size > 512000n || graphics || /requestAnimationFrame/i.test(text),
+      ...(dynamic && { dynamic: graphics ? 'graphics' : scripted ? 'script' : 'animation' }),
+      ...(/@media|@container|\b(?:vw|vh|clamp)\b/i.test(text) && { responsive: true }),
       url,
       format,
       ...(liveSVG && { liveSVG }),
@@ -659,9 +681,13 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     });
     if (stat?.isFile() && isDesign(path)) {
       if (folderNames.has(path)) folders.set(path, false);
-      return inspect(path, stat);
+      return inspect(path, stat, batch.get(path));
     }
     const isFolder = stat?.isDirectory() && (await realpath(source)) === source;
+    // Editors often create and remove a temporary file on every save. Only a
+    // known directory can have indexed descendants that need reconciliation.
+    if (!isFolder && path && !files.has(path) && !folderNames.has(path) &&
+        !deletedFolders.has(path) && !/^\.trash(\/|$)/i.test(path)) return;
     if (isFolder && !deletedTree.test(path)) {
       for (const entry of await readdir(source, { withFileTypes: true })) {
         if (entry.isDirectory() || (entry.isFile() && isDesign(entry.name))) {
@@ -691,26 +717,31 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
   function schedule(event, filename) {
     const changed = filename?.replaceAll(sep, '/');
     const path = changed?.match(deletedTree)?.[0] ?? changed;
+    if (closed) return;
     if (!path || path.split('/').some(part => !part || part === '.' || part === '..')) pending.set('', false);
     else if (event === 'rename' || isDesign(path)) pending.set(path, false);
     else return;
-    if (!scheduled && !closed) {
+    if (!scheduled) {
       scheduled = true;
       timer = setTimeout(flush, 20);
     }
   }
 
-  async function flush() {
+  async function flush(initial = false) {
+    // A move and its Markdown rewrites form one viewer operation. Never expose
+    // the destination with a stale note revision to an immediate Undo.
+    if (!initial) await writes;
     const batch = pending;
     pending = new Map();
     const folders = new Map();
     const changes = [];
     let delay = 20;
-    for (const [path, retry] of batch) {
-      if (closed) return;
+    const paths = batch.entries();
+    let consumed = 0;
+    async function scan([path, retry]) {
       try {
         const asset = await refresh(path, batch, folders);
-        if (asset) changes.push(asset);
+        if (asset && (!pending.has(path) || (asset.url && await readVersion(asset)))) changes.push(asset);
       } catch (error) {
         if (retry) console.error(error.message);
         else if (!pending.has(path)) {
@@ -719,6 +750,25 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
         }
       }
     }
+    // Each directory can append descendants to this batch. Drain in bounded waves.
+    while (!closed) {
+      const wave = [];
+      while (wave.length < 12 && consumed < batch.size) {
+        const entry = paths.next();
+        if (entry.done) break;
+        wave.push(scan(entry.value));
+        consumed++;
+      }
+      if (!wave.length) break;
+      await Promise.all(wave);
+      // Let new viewers paint an initial group without splitting live updates.
+      if (initial && changes.length >= 48 && batch.size > 96) {
+        publish(changes.splice(0), new Map(folders));
+        initial = false;
+        firstPage.resolve();
+      }
+    }
+    if (closed) return;
     if (folders.size) {
       for (const path of files.keys()) {
         if (!batch.has(path) && inFolder(path, folders)) changes.push({ path });
@@ -781,7 +831,8 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
     poll();
   }
   // Serve the UI while the first index is being built, even for large collections.
-  const ready = flush();
+  const firstPage = Promise.withResolvers();
+  const ready = flush(true).finally(firstPage.resolve);
 
   const appPolicy =
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
@@ -792,16 +843,17 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
 
   // Only a gallery iframe can request the interactive version. Copy and download
   // always receive the original bytes, without the event handlers above.
-  async function serveAsset(req, res, file, path) {
+  async function serveAsset(req, res, file, path, saved) {
     if (!file) return res.writeHead(404).end();
     const focus = ['html', 'svg'].includes(file.format) && req.url === file.url + '&focus';
-    const run = focus || ((file.format === 'html' || file.liveSVG) && req.url === file.url + '&run');
+    const capture = ['html','svg'].includes(file.format) && req.url === file.url + '&capture';
+    const run = capture || focus || ((file.format === 'html' || file.liveSVG) && req.url === file.url + '&run');
     if (run && (req.headers['sec-fetch-dest'] !== 'iframe' || req.headers['sec-fetch-site'] !== 'same-origin')) {
       return res.writeHead(403).end();
     }
     if (!run && req.url !== path && req.url !== file.url) return res.writeHead(409).end();
 
-    await readVersion(file, async handle => {
+    const send = async handle => {
       if (res.destroyed) return;
       res.setHeader('Referrer-Policy', 'no-referrer');
       res.setHeader('X-DNS-Prefetch-Control', 'off');
@@ -812,36 +864,64 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
       res.setHeader('Content-Type', (run ? mime.html : mime[file.format]) + '; charset=utf-8');
       res.setHeader('Content-Security-Policy', run ? livePolicy : staticPolicy);
       if (!run && file.format === 'html') res.setHeader('Content-Disposition', 'attachment');
-      if (req.url === file.url) res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      if (!saved && req.url === file.url) res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      // Only disposable capture frames need WebGL pixels beyond the first paint.
+      const bootstrap = capture ? diagnostics +
+        '<script>(()=>{const p=HTMLCanvasElement.prototype,g=p.getContext;p.getContext=function(t,o){' +
+        'return /^(experimental-)?webgl2?$/.test(t)?g.call(this,t,{...o,preserveDrawingBuffer:true}):g.apply(this,arguments)};' +
+        'document.currentScript.remove()})()</script>' : diagnostics;
       if (run && file.format === 'svg') {
         // Parse XML inside the opaque frame. Never interpolate source markup into HTML.
-        const bytes = await handle.readFile({ encoding: 'base64' });
+        const bytes = saved ? saved.toString('base64') : await handle.readFile({ encoding: 'base64' });
         res.write(
-          '<!doctype html><style>body{margin:0}body>svg{display:block;width:100vw;height:100vh}</style>' +
+          '<!doctype html>' + bootstrap + '<style>body{margin:0}body>svg{display:block;width:100vw;height:100vh}</style>' +
             '<body><script>const xml = new TextDecoder().decode(Uint8Array.from(atob("' +
             bytes +
             '"), c => c.charCodeAt(0)));' +
             'const svg = new DOMParser().parseFromString(xml,"image/svg+xml").documentElement;' +
-            'if(svg.localName==="svg") document.body.append(document.importNode(svg,true));' +
+            'if(svg.localName==="svg" && !svg.querySelector("parsererror")) {' +
+            'const tree=document.importNode(svg,true),scripts=[...tree.querySelectorAll("script")];' +
+            'for(const old of scripts)old.remove();document.body.append(tree);' +
+            'for(const old of scripts){const s=document.createElementNS(tree.namespaceURI,"script");' +
+            's.textContent=old.textContent;tree.append(s)}}' +
             'else document.body.textContent="Invalid SVG";document.currentScript.remove()</script>'
         );
       } else {
-        await pipeline(handle.createReadStream({ autoClose: false }), res, { end: !run });
+        let start = 0;
+        if (run) {
+          // Preserve standards mode, BOM and original line numbering.
+          const first = saved ?? Buffer.allocUnsafe(4096);
+          const n = saved ? first.length : (await handle.read(first, 0, first.length, 0)).bytesRead;
+          const prefix = first.toString('latin1', 0, Math.min(4096, n)).match(/^(?:\xef\xbb\xbf)?(?:\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>)?/i)[0];
+          start = prefix.length;
+          if (start) res.write(first.subarray(0, start));
+          res.write(bootstrap);
+        }
+        if (saved) {
+          if (!run) return res.end(saved);
+          res.write(saved.subarray(start));
+        } else await pipeline(handle.createReadStream({ autoClose: false, start }), res, { end: !run });
       }
       if (focus) {
         inspector ??= '<script>\n' + script('inspect.js') + '</script><script>\n' + script('extract.js') + '</script>';
         res.write(inspector);
       }
       if (run) res.end(previewEvents);
-    });
+    };
+    if (saved) await send();
+    else await readVersion(file, send);
     if (!res.writableEnded && !res.destroyed) res.writeHead(409).end();
   }
 
+  const history = historyHandler(versions, {
+    files, base, readVersion, writeAsset, receipt, serveAsset, readJSON, conflict: () => new VersionConflict()
+  });
+  let writes = Promise.resolve();
   const server = createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Cache-Control', 'no-store');
-    if (req.headers.host !== host + ':' + server.address().port) {
+    if (closed || req.headers.host !== host + ':' + server.address()?.port) {
       return res.writeHead(403).end();
     }
 
@@ -852,7 +932,17 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
       return res.writeHead(403).end();
     }
 
+    // Serialize viewer mutations across tabs. A queued action rechecks its revision.
+    let release;
+    if (req.method !== 'GET') {
+      const previous = writes;
+      writes = new Promise(resolve => { release = resolve; });
+      await previous;
+    }
     try {
+      if (release) await ready;
+      if (closed || res.destroyed) return;
+      if (path.startsWith(base + 'versions')) return await history(req, res, path);
       if (path.startsWith(fileBase) && ['GET', 'PATCH', 'DELETE', 'POST'].includes(req.method)) {
         const file = files.get(decodeURIComponent(path.slice(fileBase.length)));
         if (req.method === 'GET') return await serveAsset(req, res, file, path);
@@ -860,6 +950,7 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
         if (!file || file.url !== req.url || inTrash(file) !== (req.method === 'POST')) throw new VersionConflict();
         if (req.method === 'PATCH') return await renameAsset(req, res, file);
         const placed = await moveAsset(file);
+        await followHistory(res, [[file.path, placed]]);
         res.setHeader('X-Path', encodeURIComponent(placed));
         await receipt(res, [placed]);
         return res.writeHead(204).end();
@@ -880,13 +971,14 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
         return res.writeHead(302, { Location: base }).end();
       }
       if (path === base + 'events') {
-        await ready;
+        // Reconnecting tabs already have a board. Never reconcile it against a partial index.
+        await (req.url.endsWith('?first') && !req.headers['last-event-id'] ? firstPage.promise : ready);
         if (res.destroyed || closed) return;
         listeners.add(res);
         res.on('close', () => listeners.delete(res));
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         const snapshot = { root: prefix, project, assets: [...files.values()], ...folderIndex() };
-        res.write('retry: 1000\ndata: ' + JSON.stringify(snapshot) + '\n\n');
+        res.write('retry: 1000\nid: snapshot\ndata: ' + JSON.stringify(snapshot) + '\n\n');
         return;
       }
       // Blank, script-free layout document used only during SVG export.
@@ -909,6 +1001,8 @@ export async function startCanvas({ directory, prefix, port = 59521 }) {
       if (error instanceof URIError) return res.writeHead(400).end();
       console.error(error);
       return res.writeHead(500).end();
+    } finally {
+      release?.();
     }
     res.writeHead(404).end();
   });

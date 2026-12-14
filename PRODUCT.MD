@@ -23,6 +23,23 @@ que exige al agente debe ser prácticamente nulo.** El usuario debe poder
 abrir el proyecto, identificar la siguiente acción y ver el resultado
 sin aprender a operar el visor.
 
+## Principios para decidir qué entra
+
+- **Simplicity by default.** Basta con abrir una carpeta y guardar un diseño.
+- **Native first.** Aprovechar el navegador y Node.js antes de añadir herramientas.
+- **Files as the source of truth.** Cada diseño se puede abrir, mover y reutilizar sin el visor.
+- **Zero runtime AI dependency.** El visor funciona en local sin modelos, cuentas ni telemetría.
+- **Minimal context overhead.** Una mejora del visor no debe alargar las instrucciones para diseñar.
+- **Progressive disclosure.** Mantener la selección a mano y mostrar las acciones según el contexto.
+- **Performance by design.** Trabajar cuando algo cambia, limitar los documentos activos y liberar lo invisible.
+- **Creative freedom.** Conservar la expresividad de los estándares web dentro de cada archivo.
+- **Prefer subtraction over addition.** Resolver primero la fricción quitando pasos, estados y controles duplicados.
+
+Una incorporación debe facilitar visualizar, organizar, explorar, seleccionar,
+comparar o comunicar un cambio concreto. Dejar la edición y la conversación
+en el chat, el almacenamiento en los archivos y la gestión del proyecto
+en las herramientas que el usuario ya eligió.
+
 ## La experiencia que buscamos
 
 1. **Abre una carpeta.** Instalas la aplicación una vez, eliges un proyecto
@@ -76,7 +93,7 @@ las herramientas según la tarea.
   volver a agrupar sin borrar la distribución libre. Arrastrar o pegar desde
   Grouped activa Free y respeta las posiciones manuales ya guardadas. Cada carpeta conserva su propia cámara y sus tamaños. El explorador sincroniza archivo y selección en ambas direcciones.
 - **Ctrl/Cmd+C y Ctrl/Cmd+V** permiten reutilizar una selección en la misma
-  pestaña. Cada copia es un archivo independiente. Se mantienen el tamaño
+  pestaña o entre pestañas del mismo proyecto cuando el navegador conserva la referencia local. Cada copia es un archivo independiente. Se mantienen el tamaño
   y la distancia entre componentes. All assets conserva las carpetas de
   origen y una carpeta abierta actúa como destino.
 - **Notas** (N) vincula comentarios a carpetas, componentes, selecciones,
@@ -93,8 +110,9 @@ las herramientas según la tarea.
   selecciona sin activar enlaces, enviar formularios ni editar el archivo.
   La copia intenta conservar HTML o SVG editable. Una región o una captura
   de Canvas produce un PNG estático. Ctrl/Cmd+D duplica y Ctrl/Cmd+Z deshace.
-- **Hand** desplaza el lienzo. **Interact** devuelve los gestos y clics
-  al diseño para probarlo tal como se creó.
+- **Cursor** (V) permite hacer clic, escribir y desplazarse dentro del diseño
+  en Canvas, Focus y Compare. Focus se abre con Cursor activo.
+- **Hand** (H) desplaza el lienzo.
 
 Aprovechar las anotaciones del navegador cuando estén disponibles.
 Seleccionar y copiar referencias debe ser posible también en un
@@ -103,18 +121,10 @@ cuando el dibujo carece de elementos individuales seleccionables.
 
 ### Copy to AI
 
-En la barra de acciones superior derecha, colocar **Copy to AI** inmediatamente
-a la izquierda del grupo **Copy**. Debe tener su
-propio botón visible, fuera del menú de formatos.
-
-```text
-[ Copy to AI ]  [ Copy ▾ ]  [ Download ]
-```
-
-**Copy** conserva el código original y las opciones de formato.
-**Copy to AI** prepara un inicio de petición breve con los archivos,
-el objetivo concreto cuando se haya seleccionado uno y una línea
-`Task:` que el usuario completa en el chat.
+Mantener **Copy to AI** separado y a la izquierda de **Copy**. El primero
+prepara una petición para el chat. El segundo copia el archivo o la selección.
+**Copy as reference** indica qué rasgos reutilizar y **Create variation** pide
+archivos independientes que preserven los originales.
 
 | Selección | Contenido del portapapeles |
 | --- | --- |
@@ -128,7 +138,8 @@ referencia en el chat.
 
 ```text
 In "assets/Landing.html"
-Target: .hero h1 · «Diseñamos espacios para vivir»
+Target: .hero h1
+
 Task:
 ```
 
@@ -136,6 +147,18 @@ La acción solo copia. El usuario decide qué añadir y cuándo enviarlo.
 Evitar volcar el HTML completo, el árbol DOM, los estilos o el historial.
 Si la selección es ambigua, conservar el contexto visible útil y omitir
 cualquier selector que pueda apuntar al elemento equivocado.
+
+La copia compacta es inmediata. Context Preview permite revisar el texto,
+elegir respuestas de las notas y añadir geometría. Conservar la instrucción al
+cambiar el detalle. Cada acción y selección tiene su propio borrador.
+Copy visual reference ofrece una imagen solo cuando el usuario la solicita.
+El usuario decide qué comparte. La organización se puede trasladar en un
+JSON opcional con rutas relativas, con combinación, reemplazo y deshacer.
+
+El historial de contenido se activa por archivo y vive fuera del proyecto.
+Antes de restaurar, verificar la revisión y conservar una copia recuperable.
+Ofrecer una variante independiente y distinguir estas versiones del historial
+de operaciones. Favoritos, aprobaciones y bloqueos pertenecen al visor.
 
 ## Contexto mínimo para el agente
 
@@ -163,15 +186,20 @@ instrucciones adicionales al agente.
   proyecto disponible mientras la aplicación local esté minimizada.
 - Reaccionar a cambios de archivos y actualizar solo los diseños afectados.
   Evitar trabajo continuo en reposo.
-- Ejecutar las previsualizaciones visibles. En Focus, suspender las demás.
+- Priorizar el diseño activo y limitar los documentos interactivos por tamaño
+  visible y complejidad. Reutilizar miniaturas y aplazar trabajo al navegar.
+  Cuando haga falta JavaScript, capturar el resultado ejecutado en un
+  entorno aislado y liberar el documento. Validar dimensiones y transparencia
+  respetando los diseños monocromáticos. En Focus, suspender las demás previsualizaciones.
   Activar el selector al usarlo y cargar los exportadores bajo demanda.
 - Medir arranque, tiempo desde el guardado hasta la actualización, memoria,
   CPU y GPU con galerías reales, páginas largas y diseños animados.
 - Mantener el consumo del visor en **cero tokens**. El agente utiliza su
   propio contexto cuando el usuario le pide trabajo.
 
-Antes de agregar código, comprobar si basta con simplificar lo existente
-o aprovechar una capacidad del navegador o del agente.
+Preferir operaciones dirigidas por eventos, módulos con responsabilidades
+concretas y pruebas proporcionales al riesgo. Medir los cambios que afectan
+al renderizado. Dar prioridad a la integridad de archivos ante conflictos.
 
 ## Identidad visual del visor
 

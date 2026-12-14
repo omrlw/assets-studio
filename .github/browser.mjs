@@ -38,6 +38,7 @@ async function gpuSample() {
     return null;
   }
 }
+const cold = process.argv.includes('--cold');
 const html =
   '<!doctype html><title>Card</title><style>body{margin:0}.card{background:#ffc;width:240px;height:160px}h1{margin:0}</style><section class="card"><h1>Hello</h1><button>Try</button></section><footer>Outside</footer>';
 const svg =
@@ -45,35 +46,95 @@ const svg =
 try {
   for (const count of process.argv.includes('--hardware')
     ? [500]
+    : process.argv.includes('--lod') ? [100,500,1000]
     : process.argv.includes('--bench')
       ? [10, 50, 100, 500]
-      : [20]) {
+      : [cold ? 49 : 20]) {
     const directory = await mkdtemp(join(tmpdir(), 'oc-qa-'));
+    const historyRoot = directory + '-history';
     let app;
     try {
       for (let i = 0; i < 5; i++) await mkdir(join(directory, 'F' + i));
       for (let i = 0; i < count; i++) {
+        if (cold) {
+          const dom = 'document.querySelector("main").innerHTML="<div style=\'background:#176ac9;width:100vw;height:100vh\'></div>"';
+          const canvas = '<canvas width="480" height="288"></canvas><script>const c=document.querySelector("canvas").getContext("2d");c.fillStyle="#176ac9";c.fillRect(0,0,480,288)</script>';
+          if (i === 48) {
+            await writeFile(join(directory,'generated.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 120"><rect width="240" height="120" fill="transparent"/><script>document.querySelector("rect").setAttribute("fill","#176ac9")</script></svg>');
+            continue;
+          }
+          if (i === 46) {
+            await writeFile(join(directory,'graphics.html'), '<!doctype html><style>body{margin:0}</style><canvas width="480" height="288"></canvas><script>const c=document.querySelector("canvas"),gl=c.getContext("webgl");if(gl){gl.clearColor(23/255,106/255,201/255,1);gl.clear(gl.COLOR_BUFFER_BIT)}else{const ctx=c.getContext("2d");ctx.fillStyle="#176ac9";ctx.fillRect(0,0,480,288)}</script>');
+            continue;
+          }
+          if (i === 47) {
+            await writeFile(join(directory,'animated.html'), '<!doctype html><style>body{margin:0}main{background:#176ac9;height:100vh;animation:show 2s both}@keyframes show{0%{opacity:0}60%,100%{opacity:1}}</style><main></main>');
+            continue;
+          }
+          const pattern = i % 7;
+          await writeFile(join(directory, i + '.html'), '<!doctype html><title>Generated</title><style>body{margin:0}</style><main></main>' +
+            (pattern === 0 ? canvas : (pattern === 1 ? ' '.repeat(17000) : '') +
+            '<script>' + (pattern === 2 ? 'setTimeout(()=>{' + dom + '},180)' :
+              pattern === 3 ? 'requestAnimationFrame(()=>{' + dom + '})' : dom) + '</script>'));
+          continue;
+        }
         const svgFile = i % 2;
         await writeFile(join(directory, 'F' + (i % 5), i + (svgFile ? '.svg' : '.html')), svgFile ? svg : html);
       }
-      app = await startCanvas({ directory, prefix: 'assets/', port: 0 });
+      app = await startCanvas({ directory, historyRoot, prefix: 'assets/', port: 0 });
       const page = await browser.newPage({
         viewport: { width: 1360, height: 880 },
         permissions: ['clipboard-read', 'clipboard-write']
       });
       const errors = [];
       page.on('pageerror', e => {
+        if (process.argv.includes('--review') && e.message === 'Issue check' && e.stack.includes('/files/F0/0.html?')) return;
         console.error(e);
         errors.push(e);
       });
       page.setDefaultTimeout(5000);
       const started = performance.now();
+      if (cold) await page.addInitScript(() => {
+        if (top !== self) return;
+        const id = location.pathname.split('/')[2];
+        localStorage.setItem('view:' + id + '/', JSON.stringify({left:0,top:0,zoom:10,free:false}));
+        localStorage.setItem('studio:' + id, JSON.stringify({hidden:true}));
+      });
       await page.goto(app.url);
+      if (cold) {
+        await page.waitForFunction(() => document.querySelectorAll('.art canvas').length === 49, null, {timeout:12000}).catch(async error => {
+          console.error(await page.evaluate(() => [...document.querySelectorAll('.tile')].filter(el => !el.art.querySelector('canvas')).map(el =>
+            [el.title,el.art.failed,el.art.firstElementChild?.tagName,el.getBoundingClientRect().y,el.getBoundingClientRect().x])));
+          throw error;
+        });
+        const count = await page.locator('.art canvas').evaluateAll(nodes => nodes.filter(el => {
+          const [r,g,b,a] = el.getContext('2d').getImageData(el.width/2,el.height/2,1,1).data;
+          return r === 23 && g === 106 && b === 201 && a === 255;
+        }).length);
+        assert.equal(count,49);
+        assert.equal(await page.locator('iframe').count(),0);
+        assert.deepEqual(errors,[]);
+        console.log(count, 'cold previews with the expected pixel');
+        await page.close();
+        continue;
+      }
       const first = page.locator('.tile[title="F0/0.html"]');
       await first.frameLocator('iframe').getByText('Hello').waitFor();
       const ready = Math.round(performance.now() - started);
       await page.waitForTimeout(350);
-      if (process.argv.includes('--bench')) {
+      if (process.argv.includes('--lod')) {
+        const initial = await page.locator('iframe').count();
+        await page.keyboard.press('Shift+1');
+        await page.waitForTimeout(480);
+        const fit = await page.locator('iframe').count();
+        await page.keyboard.press('s');
+        await page.waitForTimeout(300);
+        const select = await page.locator('iframe').count();
+        const thumbnails = await page.locator('.art canvas').count();
+        console.log({count,ready,initial,fit,select,thumbnails});
+        assert(fit <= 7 && select <= 7);
+        assert(thumbnails > 0);
+      } else if (process.argv.includes('--bench')) {
         const before = await cpu();
         await page.waitForTimeout(1000);
         const idle = await cpu();
@@ -137,12 +198,14 @@ try {
             peakEnginePercent: await gpu
           });
         }
-      } else await exercise(page, first, directory);
+      } else if (process.argv.includes('--review')) await reviewTools(page, first, directory);
+      else await exercise(page, first, directory);
       assert.deepEqual(errors, []);
       await page.close();
     } finally {
       app?.close();
       await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+      await rm(historyRoot, { recursive: true, force: true, maxRetries: 3 });
     }
   }
 } finally {
@@ -160,6 +223,18 @@ async function exercise(page, first, directory) {
   const open = async tile => tile.locator('.caption').click({ button: 'right' });
   const file = path => page.locator('.tile[title="' + path + '"]');
   const next = file('F0/5.svg');
+  console.log('Toolbar and canvas backgrounds');
+  const preview = page.locator('.tools > #note + #preview');
+  assert.equal(await preview.innerText(), '');
+  assert.equal(await preview.getAttribute('aria-label'), 'Focus');
+  const swatch = value => page.locator('input[name=background][value=' + value + ']');
+  const color = value => swatch(value).evaluate(el => getComputedStyle(el, '::before').backgroundColor);
+  const dark = await color('dark');
+  assert.notEqual(dark, await color('light'));
+  await swatch('dark').check();
+  assert.equal(dark, await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
+  assert.match(await swatch('transparent').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /gradient/);
+  await swatch('light').check();
   console.log('Explorer');
   await folder('F0');
   await count('.tree-file', 4);
@@ -209,6 +284,10 @@ async function exercise(page, first, directory) {
   await key('c');
   await count('.variant', 2);
   await count('iframe', 2);
+  assert.equal(await preview.locator('use').getAttribute('href'), '#expand');
+  await click('#cursor');
+  await first.frameLocator('iframe').getByRole('button', { name: 'Try' }).click();
+  await first.locator('.caption[aria-pressed=true]').waitFor();
   await page.selectOption('#comparison', 'Switch');
   await count('iframe', 1);
   await click('#next');
@@ -252,6 +331,7 @@ async function exercise(page, first, directory) {
   await first.waitFor();
   console.log('Vector and region');
   await key('s');
+  await next.locator('.art').hover();
   await next.frameLocator('iframe').locator('#shape').waitFor();
   await within(next, 55, 40);
   await page.locator('#outline').waitFor();
@@ -350,7 +430,9 @@ async function exercise(page, first, directory) {
     {
       name: 'Button.html',
       mimeType: 'text/html',
-      buffer: Buffer.from('<title>Button</title><button style="width:102px;height:36px">Go</button>')
+      buffer: Buffer.from(
+        '<title>Button</title><button style="width:102px;height:36px" onclick="this.textContent++">0</button>'
+      )
     },
     {
       name: 'Widget.html',
@@ -389,6 +471,31 @@ async function exercise(page, first, directory) {
   assert((await size('Widget'))[1] >= 500);
   assert((await size('Long'))[2] < 0.6);
   await check();
+  console.log('Cursor and inspection in Focus');
+  await click('.tree-file[title="F3/Nested/Button.html"]');
+  await preview.click();
+  assert.equal(await preview.getAttribute('aria-label'), 'Canvas');
+  assert.equal(await preview.locator('use').getAttribute('href'), '#grid');
+  const buttonTile = file('F3/Nested/Button.html');
+  const button = buttonTile.frameLocator('iframe').locator('button');
+  const artCursor = () => buttonTile.locator('.art').evaluate(el => getComputedStyle(el).cursor);
+  assert.equal(await page.locator('#cursor').getAttribute('aria-pressed'), 'true');
+  assert.equal(await artCursor(), 'default');
+  await button.click();
+  assert.equal(await button.innerText(), '1');
+  await click('#hand');
+  assert.equal(await buttonTile.locator('iframe').evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+  await click('#select');
+  assert.equal(await artCursor(), 'default');
+  const bounds = await button.boundingBox();
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.locator('#outline').waitFor();
+  assert.equal(await button.innerText(), '1');
+  await key('v');
+  await button.click();
+  assert.equal(await button.innerText(), '2');
+  await click('#preview');
+  assert.equal(await preview.getAttribute('aria-label'), 'Focus');
   await click('.tree-file[title="F3/Nested/Drawing.html"]');
   await key('s');
   await file('F3/Nested/Drawing.html').frameLocator('iframe').locator('canvas').waitFor();
@@ -407,7 +514,7 @@ async function exercise(page, first, directory) {
   await page.waitForFunction(() => document.querySelector('.tile[title="F3/Nested/Long.html"]').reading?.y > 0);
   const startY = await scrollY();
   await click('#note');
-  await long.locator('iframe[src$="&focus"]').waitFor();
+  await long.locator('iframe').waitFor();
   await long.locator('.art').hover();
   await page.waitForFunction(() => !document.querySelector('.tile[title="F3/Nested/Long.html"] iframe').onload);
   assert.equal(await scrollY(), startY);
@@ -474,4 +581,106 @@ async function exercise(page, first, directory) {
     assert(!overlap, 'Overlap at ' + w);
   }
   console.log('Passed');
+}
+
+async function reviewTools(page, first, directory) {
+  const key = k => page.keyboard.press(k);
+  const action = async name => {
+    await key('Control+k');
+    await page.locator('.workspace[open] input[type=search]').fill(name);
+    await key('Enter');
+  };
+  const click = name => page.locator('dialog[open]').getByRole('button', { name, exact: true }).click();
+  await first.locator('.caption').click();
+  await key('s');
+  await first.locator('.art').click({ position: { x: 18, y: 14 } });
+  await page.locator('#outline').waitFor();
+  await action('Design properties');
+  await page.locator('.property').first().waitFor();
+  await key('Escape');
+  await action('Preview AI prompt');
+  const prompt = page.locator('.workspace[open] textarea');
+  await prompt.fill((await prompt.inputValue()) + 'Conserva este texto.\nIncluye ñ.');
+  await page.locator('.workspace[open] select').selectOption('Detailed');
+  assert.match(await prompt.inputValue(), /Conserva este texto.\nIncluye ñ./);
+  await page.locator('.workspace[open] select').selectOption('Compact');
+  assert.doesNotMatch(await prompt.inputValue(), /Bounds:/);
+  assert.match(await prompt.inputValue(), /Incluye ñ./);
+  await page.locator('.workspace[open] select').selectOption('Detailed');
+  assert.match(await page.locator('.workspace[open] textarea').inputValue(), /Bounds:/);
+  await key('Escape');
+  await action('Copy as reference');
+  assert.match(await prompt.inputValue(), /Target: h1/);
+  await prompt.fill((await prompt.inputValue()) + 'Solo el título');
+  await key('Escape');
+  await key('v');
+  await action('Copy as reference');
+  assert.doesNotMatch(await prompt.inputValue(), /Solo el título/);
+  await prompt.fill((await prompt.inputValue()) + 'Solo A');
+  await key('Escape');
+  await page.locator('.tile[title="F0/5.svg"] .caption').click();
+  await action('Copy as reference');
+  assert.match(await prompt.inputValue(), /assets\/F0\/5.svg/);
+  assert.doesNotMatch(await prompt.inputValue(), /Solo A/);
+  await key('Escape');
+  await first.locator('.caption').click();
+  await action('Copy as reference');
+  assert.match(await prompt.inputValue(), /Solo A/);
+  await key('Escape');
+  await action('Create variation');
+  assert.doesNotMatch(await prompt.inputValue(), /Solo A/);
+  await prompt.fill((await prompt.inputValue()) + 'Mi variante');
+  await page.locator('.workspace input[type=number]').fill('3');
+  await page.locator('.workspace[open] select').selectOption('assets/F2/');
+  assert.match(await prompt.inputValue(), /3 independent variations[\s\S]+assets\/F2\/[\s\S]+Mi variante/);
+  await key('Escape');
+  await action('Copy visual reference');
+  await page.locator('.workspace img').waitFor();
+  await click('Image + text');
+  await page.locator('.workspace').waitFor({state:'detached'});
+  const types = await page.evaluate(async () => (await navigator.clipboard.read())[0].types);
+  assert(types.includes('image/png') && types.includes('text/plain'));
+  await action('Toggle favorite');
+  assert.match(await first.locator('.caption').getAttribute('data-marks'), /favorite/);
+  const download = page.waitForEvent('download');
+  await action('Export workspace');
+  const file = await download;
+  const config = JSON.parse(await readFile(await file.path(), 'utf8'));
+  assert.equal(config.version,1);
+  assert(config.marks.some(([path,flags]) => path === 'F0/0.html' && flags.favorite));
+  await action('Toggle favorite');
+  const picker = page.waitForEvent('filechooser');
+  await action('Import workspace');
+  await (await picker).setFiles(await file.path());
+  await click('Replace');
+  await page.waitForFunction(() => document.querySelector('.tile[title="F0/0.html"]').flags.favorite);
+  await key('Control+z');
+  await page.waitForFunction(() => !document.querySelector('.tile[title="F0/0.html"]').flags.favorite);
+  await first.locator('.caption').click();
+  await action('Version history');
+  page.once('dialog', dialog => dialog.accept('First'));
+  await click('Save version');
+  await page.locator('dialog strong').getByText('First').waitFor();
+  await key('Escape');
+  await writeFile(join(directory, 'F0/0.html'), html.replace('Hello','Changed') + '<script>throw Error("Issue check")</script>');
+  await first.locator('.issue').waitFor();
+  await action('Version history');
+  await click('Compare');
+  await page.selectOption('#comparison', 'Difference');
+  await page.locator('.variant iframe').first().waitFor();
+  assert.equal(await page.locator('.variant iframe').count(), 2);
+  await page.selectOption('#comparison', 'Slider');
+  await page.locator('#blend').waitFor();
+  await page.locator('#freeze-pair').click();
+  await page.waitForFunction(() => document.querySelectorAll('.variant canvas').length === 2);
+  await page.locator('#freeze-pair').click();
+  await page.waitForFunction(() => document.querySelectorAll('.variant iframe').length === 2);
+  await key('Escape');
+  await page.locator('.variant').waitFor({ state: 'detached' });
+  await action('Presentation mode');
+  await page.locator('dialog.stage iframe').waitFor();
+  await key('Escape');
+  await page.locator('dialog.stage').waitFor({ state: 'detached' });
+  assert.equal(await first.locator('.caption').getAttribute('aria-pressed'), 'true');
+  console.log('Review tools passed');
 }

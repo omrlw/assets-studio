@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daylight</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;place-items:center;font: min(.234vw,.342vh,1.55px) Arial,sans-serif;color:#18181a}
+button,article{position:relative;border:0;padding:0;font:inherit;color:inherit;box-shadow:0 15em 28em -16em #17112650,inset 0 1em 1em #ffffff60}
+button{cursor:pointer;transition:scale .28s;touch-action:manipulation}
+button:hover{scale:1.035}
+button:active{scale:.96}
+button:focus-visible{outline:3em solid #527cff;outline-offset:5em}
+svg{display:block;width:100%;height:100%}
+i{display:block;position:absolute}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes float{to{transform:translateY(-5em)}}
+
+button{width:228em;height:106em;border-radius:60em;overflow:hidden;background:#79caff;box-shadow:inset 0 5em 12em #20486c55,0 12em 24em -10em #2169ba55;transition:background .6s,scale .3s}
+i{inset:10em auto auto 10em;width:86em;height:86em;border-radius:50%;background:linear-gradient(#ffec81,#ffbc36);box-shadow:inset 0 3em 4em #fff9,0 4em 8em #26496e55,0 0 0 24em #ffffff28,0 0 0 48em #ffffff22,0 0 0 72em #ffffff21;transition:transform .7s cubic-bezier(.5,0,.25,1.2)}
+svg{overflow:visible;transition:translate .6s}
+g{animation:float 3s ease-in-out infinite alternate}
+[aria-checked=true]{background:#19224c}
+[aria-checked=true] i{transform:translateX(122em) rotate(90deg);background:radial-gradient(circle at 30% 28%,#b3bdd0 9%,transparent 10%),radial-gradient(circle at 70% 48%,#b3bdd0 14%,transparent 15%),radial-gradient(circle at 42% 73%,#b3bdd0 7%,transparent 8%),#e9effa}
+[aria-checked=true] svg{translate:0 100%}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<button role="switch" aria-label="Night mode" aria-checked="false"><svg viewBox="0 0 228 106"><g fill="#fff"><path d="M0 108V95Q120 78 131 82q-4-23 22-20 9-28 38-20 13-22 44-12v90H0"/><path opacity=".6" d="M80 92q0-35 39-39 7-19 30-12 8-19 29-16 8-17 56-14v90z"/></g><path fill="white" d="M33-55l3 8 8 3-8 3-3 8-3-8-8-3 8-3zm44-26 2 6 6 2-6 2-2 6-2-6-6-2 6-2zm30 43 3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/></svg><i></i></button>
+<script>
+const button=document.querySelector('button')
+button.onclick=()=>button.setAttribute('aria-checked',button.getAttribute('aria-checked')!=='true')
+</script>
+</body></html>

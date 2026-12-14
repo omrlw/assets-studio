@@ -32,25 +32,8 @@ test('packed CLI and desktop lifecycle keep the runtime outside projects', { tim
   execFileSync('tar', ['-xzf', join(root, archive), '-C', root]);
   const pkg = join(root, 'package');
   const manifest = JSON.parse(await readFile(join(pkg, 'package.json')));
-  assert.deepEqual((await readdir(pkg)).sort(), [
-    'AGENTS.md',
-    'LICENSE',
-    'README.md',
-    'annotations.js',
-    'core.js',
-    'extract.js',
-    'geometry.js',
-    'index.html',
-    'inspect.js',
-    'package.json',
-    'preview.js',
-    'project.js',
-    'server.js',
-    'studio.css',
-    'studio.js',
-    'svg-export.js',
-    'zip.js'
-  ]);
+  assert.deepEqual((await readdir(pkg)).sort(), [...manifest.files, 'LICENSE', 'README.md', 'package.json'].sort());
+  assert(!manifest.files.includes('PRODUCT.MD'));
   assert.equal(manifest.bin['assets-studio'], manifest.bin['open-canvas']);
   const entry = join(pkg, manifest.bin['open-canvas']);
   const run = (...args) => execFileSync(process.execPath, [entry, ...args], { cwd, encoding: 'utf8' });
@@ -78,8 +61,14 @@ test('packed CLI and desktop lifecycle keep the runtime outside projects', { tim
   const [line] = await once(output, 'line');
   const base = line.match(/http:\/\/127\.0\.0\.1:\d+\/open-canvas\/[a-f0-9]+\//)?.[0];
   assert(base);
-  for (const page of ['', 'studio.css', 'studio.js', 'svg-export.js', 'zip.js']) {
-    assert.equal((await fetch(base + page)).status, 200);
+  // Follow the browser's own imports, including lazy exporters, in the unpacked release.
+  const pages = new Set(['', 'studio.css', 'studio.js', 'inspect.js', 'extract.js']);
+  for (const page of pages) {
+    const response = await fetch(base + page);
+    assert.equal(response.status, 200, page);
+    if (page.endsWith('.js')) {
+      for (const [,name] of (await response.text()).matchAll(/(?:from\s+|import\()['"]\.\/([^'"]+)['"]/g)) pages.add(name);
+    }
   }
   for (const page of ['PRODUCT.MD', 'AGENTS.md', 'server.js', 'core.js']) {
     assert.equal((await fetch(base + page)).status, 404);
@@ -145,7 +134,8 @@ test(
         assert.match(document, /inspect === 'pick'/);
         assert.match(document, /overscroll-behavior:contain/);
         if (asset.format === 'html') {
-          assert(document.startsWith(html));
+          assert(document.startsWith('<!doctype html>'));
+          assert(document.includes(html.slice(15)));
           const gallery = await (await fetch(url + '&run', { headers })).text();
           assert.match(gallery, /overscroll-behavior:contain/);
           assert.doesNotMatch(gallery, /canvasWheel|scrollPreview/);
@@ -407,7 +397,8 @@ test('note headers round-trip without interpreting Markdown body as links', () =
   assert.equal(updated.links[0].file, 'assets/New.html');
   assert.equal(changeLinks(body, [['assets/A.html', 'assets/B.html']]), body);
   const prompt = instructions([updated, updated]);
-  assert.match(prompt, /2\. .hero h1/);
+  assert.match(prompt, /Task: .hero h1/);
+  assert.doesNotMatch(prompt, /2\. .hero h1/);
   assert.match(prompt, /Viewport: 80x90/);
   assert.equal(prompt.match(/In "assets\/New.html"/g).length, 1);
 });
@@ -468,4 +459,99 @@ test('nested folders, safe image imports, reference migration and exact moves', 
   await writeFile(join(directory, current.path), 'External edit');
   assert.equal((await post('relocate', [{ ...current, to: 'New/B/card.html' }])).status, 409);
   assert.equal(await readFile(join(directory, current.path), 'utf8'), 'External edit');
+});
+
+test('saved revisions survive external edits, reject stale restores and preserve both files', async t => {
+  const root = await workspace(t);
+  const directory = join(root, 'Designs ñ');
+  await mkdir(directory);
+  const path = join(directory, 'Test.html');
+  await writeFile(path, html);
+  const app = await startCanvas({ directory, port: 0, prefix: './', historyRoot: join(root, 'history') });
+  t.after(app.close);
+  const origin = new URL(app.url).origin;
+  const request = (file, action, id, name) => fetch(app.url + 'versions', {
+    method: 'POST', headers: { Origin: origin }, body: JSON.stringify({ ...file, action, id, name })
+  });
+  const [first] = await indexAssets(app.url);
+  const [saved] = await (await request(first, 'save', null, 'Original')).json();
+  assert.equal((await (await request(first, 'save')).json()).length, 1);
+  assert.equal(await (await fetch(origin + saved.url)).text(), html);
+  assert.equal((await fetch(origin + saved.url + '&focus')).status, 403);
+  assert.equal((await fetch(origin + saved.url, { headers: { Origin: 'null' } })).status, 403);
+  await writeFile(path, 'Newer content');
+  assert.equal((await request(first, 'restore', saved.id)).status, 409);
+  assert.equal(await readFile(path, 'utf8'), 'Newer content');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const [current] = await indexAssets(app.url);
+  assert.equal((await request(current, 'restore', '../bad')).status, 409);
+  assert.equal((await request(current, 'restore', saved.id)).status, 200);
+  assert.equal(await readFile(path, 'utf8'), html);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const [restored] = await indexAssets(app.url);
+  const rows = await (await request(restored, 'list')).json();
+  assert.equal(rows.length, 2);
+  const backup = rows.find(r => r.name === 'Before restore');
+  const variant = await (await request(restored, 'variant', backup.id)).json();
+  assert.equal(await readFile(join(directory, variant), 'utf8'), 'Newer content');
+  assert.equal(await readFile(path, 'utf8'), html);
+  assert.equal((await (await request(restored, 'delete', backup.id)).json()).length, 1);
+});
+
+import { validateWorkspace } from '../portability.js';
+import { contextText, draftKey, reconcile } from '../context.js';
+import { versionStore } from '../versions.js';
+
+test('workspace imports filter missing paths and reject unsafe shapes or revisions', () => {
+  const data = { format:'Open Canvas', version:1, folders:[['A',0]], sizes:[{file:'A/x.svg',folder:'A',value:[120,90,1]}],
+    marks:[['A/x.svg',{approved:true}],['missing.html',{size:true}]],
+    scopes:[{folder:'A',positions:[['A/x.svg',[40,22]]],view:{left:0,top:42,zoom:75,free:true}}],
+    settings:{folder:'A',expanded:['A'],background:'dark',comparison:'Grid',hidden:false,tool:'select',pins:true,stopped:false} };
+  const parse = value => validateWorkspace(value, new Set(['A/x.svg']),new Set(['A']));
+  const {workspace,skipped} = parse(data);
+  assert.deepEqual(skipped,['missing.html']);
+  assert.equal(workspace.marks.length,1);
+  assert.deepEqual(workspace.scopes,data.scopes);
+  for (const change of [{version:2},{folders:[['../A',1]]},{sizes:[{file:'A/x.svg',value:[1,1,0]}]},
+      {marks:[['A/x.svg',{track:true}]]},{scopes:[{folder:'',positions:[['A/x.svg',[NaN,1]]]}]}])
+    assert.throws(() => parse({...data,...change}));
+});
+
+test('compact context deduplicates and protects edits across detail and reference changes', () => {
+  const target = {file:'assets/Test.html',target:'.hero',bounds:'0,0,320,40',text:'Hola'};
+  const compact = contextText([target,target]) + '\n\nTask: ';
+  assert.equal(compact,'In "assets/Test.html"\nTarget: .hero\n\nTask: ');
+  const detailed = contextText([target],true) + '\n\nTask: ';
+  const edit = 'Hazlo más claro.\nMantén la tipografía.';
+  assert.equal(reconcile(compact,compact + edit,detailed),detailed + edit);
+  assert.equal(reconcile(detailed,detailed + edit,compact),compact + edit);
+  assert.equal(reconcile(compact,edit,detailed),edit);
+  assert.equal(reconcile(compact,compact + edit,'Reference: X\n' + compact),'Reference: X\n' + compact + edit);
+});
+
+test('prompt drafts follow intent, selection and version, independent of presentation', () => {
+  const file = { file: 'assets/card.html' };
+  const target = { ...file, target: '#buy' };
+  const region = { ...file, region: 'x=20 y=3 w=8 h=9', viewport: '320x240' };
+  const key = (...links) => draftKey('reference', links);
+  assert.equal(key(target), key({ ...target, text: 'Buy', bounds: '1,2,3,4' }));
+  const contexts = [key(file), key({ file: 'assets/other.html' }), key(target), key(file,target),
+    key({ ...target, version: 'snapshot' }), key(region), key({ ...region, viewport: '640x480' }),
+    draftKey('edit', [target]), draftKey('variation', [target]), draftKey('edit', [target], ['A.note.md'])];
+  assert.equal(new Set(contexts).size, contexts.length);
+});
+
+test('renaming keeps version order and the mirrored index survives a torn file', async t => {
+  const root = await workspace(t);
+  const store = versionStore('current', root);
+  await store.save('A.html',Buffer.from('a'),'First');
+  await store.save('A.html',Buffer.from('b'),'Second');
+  const previous = await store.list('A.html');
+  await store.update('A.html',previous[0].id,'New name');
+  await writeFile(join(root,'current','index.json'),'{');
+  const after = await store.list('A.html');
+  assert.deepEqual(after.map(r => r.time),previous.map(r => r.time));
+  assert.equal(after[0].name,'New name');
+  await store.move([['A.html','Folder/B.html']]);
+  assert.equal((await store.list('Folder/B.html')).length,2);
 });

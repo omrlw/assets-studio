@@ -257,17 +257,25 @@ function parseHTML(source) {
   return doc;
 }
 
-function snapshot(frame, message = 'snapshot') {
+function snapshot(frame, limit, signal) {
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const { port1, port2 } = new MessageChannel();
-    const timer = setTimeout(() => { port1.close(); reject(new Error('Frame unavailable')); }, 3000);
-    port1.onmessage = ({ data }) => {
+    const timer = setTimeout(fail, 3000);
+    function close() {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', fail);
       port1.close();
-      if ((data instanceof Blob && data.type === 'image/png') || typeof data === 'string') resolve(data);
-      else reject(new Error('Invalid snapshot'));
+    }
+    function fail() { close(); reject(Error('Frame unavailable')); }
+    signal?.addEventListener('abort', fail, { once: true });
+    port1.onmessage = ({ data }) => {
+      if (typeof data !== 'string') return fail();
+      close();
+      resolve(data);
     };
-    frame.postMessage(message, '*', [port2]);
+    try { frame.postMessage({ capture: 'still', limit }, '*', [port2]); }
+    catch { fail(); }
   });
 }
 
@@ -276,9 +284,10 @@ async function raster(source, maxSize) {
   image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
   await image.decode();
   const canvas = document.createElement('canvas');
+  if (!image.naturalWidth || !image.naturalHeight) throw Error('Empty viewport');
   const scale = Math.min(2, maxSize / Math.max(image.naturalWidth, image.naturalHeight));
-  canvas.width = Math.round(image.naturalWidth * scale);
-  canvas.height = Math.round(image.naturalHeight * scale);
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
   canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
@@ -287,25 +296,92 @@ function htmlImage(source, width, height) {
   return new XMLSerializer().serializeToString(browserSVG(parseHTML(source), width, height));
 }
 
-// Paint the current layout once. The gallery keeps only the small bitmap.
-export async function still(frame) {
-  const width = frame.clientWidth, height = frame.clientHeight;
-  const view = await snapshot(frame.contentWindow, 'still');
-  if (frame.isConnected) return raster(htmlImage(view, width, height), 512);
+// Test alpha, never color variance. Solid colors and fine outlines are valid.
+function visible(canvas) {
+  const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+  for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) return true;
+  canvas.width = canvas.height = 0;
+  return false;
 }
 
-export async function png(tile, source) {
+export async function still(frame, limit = 512, signal) {
+  const width = frame.clientWidth, height = frame.clientHeight;
+  if (!width || !height) throw Error('Missing viewport');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const view = await snapshot(frame.contentWindow, limit, signal);
+    signal?.throwIfAborted();
+    if (!frame.isConnected || width !== frame.clientWidth || height !== frame.clientHeight) throw Error('Viewport changed');
+    const image = await raster(htmlImage(view, width, height), limit);
+    if (signal?.aborted || !frame.isConnected || width !== frame.clientWidth || height !== frame.clientHeight) {
+      image.width = image.height = 0;
+      throw Error('Viewport changed');
+    }
+    if (limit > 1440 || visible(image)) return image;
+    if (!attempt) await new Promise(resolve => setTimeout(resolve, 280));
+  }
+  throw Error('Transparent capture');
+}
+
+export async function executed(asset, width, height, limit, signal, reading) {
+  const frame = document.createElement('iframe');
+  frame.sandbox = 'allow-scripts';
+  frame.tabIndex = -1;
+  frame.inert = true;
+  frame.className = 'capture-frame';
+  frame.width = width;
+  frame.height = height;
+  frame.src = asset.url + '&capture';
+  try {
+    await new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
+      const timer = setTimeout(fail, 3000);
+      function cleanup() { clearTimeout(timer); signal?.removeEventListener('abort', fail); }
+      function fail() { cleanup(); reject(Error('Capture cancelled')); }
+      frame.onload = () => { cleanup(); resolve(); };
+      signal?.addEventListener('abort', fail, { once: true });
+      document.body.append(frame);
+    });
+    if (reading) frame.contentWindow.postMessage({ inspect: 'restore', ...reading }, '*');
+    return await still(frame, limit, signal);
+  } finally {
+    frame.onload = null;
+    frame.remove();
+  }
+}
+
+export async function thumbnail(asset, width, height, limit, signal, reading) {
+  if (!asset.heavy && !asset.dynamic && !asset.responsive && !reading?.y && !reading?.x && asset.format === 'html') {
+    const response = await fetch(asset.url, { signal });
+    if (!response.ok) throw Error('Preview unavailable');
+    const source = await response.text();
+    signal.throwIfAborted();
+    if (source.length < 2e6 && !/<(?:canvas|script)\b|\bon\w+\s*=|@(?:keyframes|media)|\banimation\s*:/i.test(source)) {
+      try {
+        const image = await raster(htmlImage(source, width, height), limit);
+        if (visible(image)) return image;
+      } catch { /* Retry in the sandbox. */ }
+    }
+  }
+  return executed(asset, width, height, limit, signal, reading);
+}
+
+export async function png(tile, source, signal) {
   const { art, asset } = tile;
   const frozen = art.querySelector('canvas');
-  if (asset.format === 'html' && !frozen) {
-    const frame = art.firstElementChild?.contentWindow;
-    if (!frame && /<(?:canvas|script)\b/i.test(source)) throw new Error('Frame unavailable');
-    const view = frame ? await snapshot(frame) : source;
-    if (view instanceof Blob) return view;
-    source = htmlImage(view, art.firstElementChild?.clientWidth || art.clientWidth, art.firstElementChild?.clientHeight || art.clientHeight);
+  const frame = art.querySelector('iframe');
+  const canvas = frozen?.comparisonStill ? frozen :
+    frame ? await still(frame, 4096, signal).catch(error => {
+      if (!frame.isConnected || asset.dynamic !== 'graphics') throw error;
+      return executed(asset,frame.clientWidth,frame.clientHeight,4096,signal,tile.reading);
+    }) :
+    asset.format === 'html' || asset.dynamic ?
+      await executed(asset, Math.round(tile.w / tile.scale), Math.round(tile.h / tile.scale), 4096, signal, tile.reading) :
+      await raster(source, 4096);
+  try {
+    return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject()));
+  } finally {
+    if (canvas !== frozen) canvas.width = canvas.height = 0;
   }
-  const canvas = frozen ?? await raster(source, 4096);
-  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject()));
 }
 
 function serialize(svg, asset) {

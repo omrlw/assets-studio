@@ -1,4 +1,52 @@
-# Open Canvas 2.1 validation
+# Open Canvas 2.3 validation
+
+## Refinement check
+
+Windows x64, Node 26.13.1, 2026-12-14. A clean temporary copy passed 15 Node tests, Chromium main and review workflows, all 49 cold thumbnail checks and the 29-file Windows installer smoke check. Reference drafts were checked across files, element selections and detail changes.
+
+With 500 root SVGs, adding one file previously removed 500 explorer rows and inserted 501. A MutationObserver on the explorer now recorded one insertion and zero removals. Fit All used 501 images and zero preview frames in both runs.
+
+Three interleaved Chromium runs per build measured time to the first HTML heading with 100, 500 and 1,000 files. Medians went from 179, 240 and 425 ms to 176, 247 and 300 ms respectively. The 1,000-file samples varied widely (163–435 ms before, 190–416 ms after). No consistent startup improvement was established. Each final sample started with four preview frames and had at most two at Fit All and zero at Select. These counts do not measure thumbnail completion or GPU use.
+
+Three server runs with 27 files had medians of 60 ms to start, 78 ms to index from launch, 31 ms from save to updated bytes and 64.2 MiB RSS. All three 1.5 s idle CPU samples rounded to zero. These measurements exclude browser and design execution costs.
+
+## Earlier 2.3 check
+
+Windows x64, Node 26.13.1, 2026-12-14. All 14 Node tests passed. The main and review workflows passed in headless Chromium with temporary projects. They covered extraction, undo and redo, live moves, note editing, draft retention, variations, image and text clipboard data, workspace import and undo, history, comparison, diagnostics and presentation. One earlier hover check timed out after undo. The final run passed.
+
+The `--cold` run checked the center pixel of 49 synthetic thumbnails before interactive preview. All matched the expected opaque blue (#176ac9), and capture frames were released. Cases included delayed DOM updates, animation frames, CSS entrance animations, scripts beyond the initial scan, scripted SVG and canvas. The WebGL case allowed a 2D fallback. This check cannot establish GPU compatibility or verify every pixel of arbitrary designs.
+
+The `--lod` sample measured navigation to the first HTML heading. The other columns count live preview frames, including transient captures, at each sample.
+
+| Files | First heading (ms) | Initial | Fit All | Select |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 370 | 4 | 0 | 0 |
+| 500 | 482 | 4 | 0 | 0 |
+| 1,000 | 373 | 4 | 2 | 2 |
+
+The 100-file sample exceeded the 300 ms goal. Thumbnail completion, sustained frame rate and GPU usage were outside this measurement.
+
+The unsigned Windows installer embedded the same ZIP as the portable release. The smoke check verified all 29 files against the portable directory by SHA-256 and tested server startup, module routes and shutdown on pipe close in a temporary project. The installed application was left unchanged.
+
+## Earlier Open Canvas 2.2 validation
+
+Windows x64, Node 26.13.1, 2026-12-14. Tests used temporary projects. The 11 Node checks include stale restore rejection, backup recovery, independent variants and snapshot isolation. Chromium exercised the main workflow and the new review tools, including a deliberately thrown design error, detailed prompts, saved comparisons, pause and presentation exit.
+
+The final standalone `--lod` run at 1360 × 880 measured navigation to the first HTML heading. The initial, Fit All and Select columns count preview iframes at sample time, including transient capture frames. These are not timings for all thumbnails to finish.
+
+| Files | First heading (ms) | Initial | Fit All | Select |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 320 | 4 | 0 | 0 |
+| 500 | 532 | 4 | 4 | 0 |
+| 1,000 | 1,012 | 4 | 0 | 0 |
+
+The 100-file result exceeded the 300 ms target. An earlier development run measured 184/334/673 ms. A run overlapping Windows packaging measured 327/748/1,246 ms. Sampling during thumbnail generation can include a few frames still switching to static representations.
+
+With 27 files, the median of three server runs was 112 ms to readiness, 165 ms to index receipt, 38.9 ms from save to verified bytes and 61.2 MiB RSS. Idle CPU counters advanced by 0 ms during each 1.5 s sample. Startup exceeded the 100 ms target. These measurements do not establish sustained FPS, GPU savings or universal timing guarantees.
+
+The Windows build produced an unsigned installer and portable ZIP. The smoke check matched all 23 payload files against the portable directory and verified the packaged server, module routes and shutdown on pipe close. No account installation was performed.
+
+## Earlier Open Canvas 2.1 validation
 
 Local Windows x64 run on 2026-12-13 using Node 26.13.1. The baseline used the working tree supplied with the brief, including the existing uncommitted changes. No design files were changed by validation.
 
