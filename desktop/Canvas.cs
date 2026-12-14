@@ -163,7 +163,7 @@ sealed class Canvas : Form {
                 url.Scheme != "http" || url.Host != "127.0.0.1") throw new IOException("Server failed to start.");
             address.Text = url.AbsoluteUri;
             Ready(true);
-            status.Text = "Live on this device. Close the window to stop.";
+            status.Text = "Live. Open the same folder in your coding agent. Minimize to keep running.";
             recent.RemoveAll(p => string.Equals(path, p, StringComparison.OrdinalIgnoreCase));
             recent.Insert(0, path);
             if (recent.Count > rows.Length) recent.RemoveRange(rows.Length, recent.Count - rows.Length);

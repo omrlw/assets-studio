@@ -731,7 +731,7 @@ function openLibrary(root, folders, project) {
   connectClipboard(storageId, () => copied);
   flags = new Map(readPreference('marks:' + project));
   sizes = new Map(readPreference('sizes:' + project));
-  library = $('#directory').textContent = root;
+  library = root;
   select(null);
   const preferences = readPreference('studio:' + storageId) ?? {};
   $('#pins').ariaPressed = preferences.pins !== false;
@@ -980,7 +980,7 @@ function updateSelection(next, current) {
   if (comparison && gallery.classList.contains('overlay')) {
     for (const tile of comparison.items) tile.classList.toggle('above', tile === selected);
   }
-  $('#selection span').textContent = count > 1 ? count + ' selected' : (selected?.asset.name ?? 'No selection');
+  $('#selection span').textContent = count > 1 ? count + ' selected' : (selected?.asset.name ?? '');
   selection.title = count
     ? 'Copy path' +
       (count > 1 ? 's' : '') +
@@ -1072,9 +1072,8 @@ function filter(reset = false) {
       ? ['No matching assets', 'Try another name or folder.']
       : folder === trash
         ? ['Trash is empty', '']
-        : folder
-          ? ['This folder is empty', 'Save an SVG or HTML file in ' + library + folder + '/']
-          : ['Your canvas is ready', 'Save an SVG or HTML file in ' + library];
+        : [folder ? designFolder() : 'Create your first design',
+          'Open this project in your coding agent and paste the prompt.'];
     $('#instructions').hidden = !!query || folder === trash;
     $('#empty strong').textContent = title;
     $('#empty span').textContent = hint;
@@ -2566,7 +2565,10 @@ $('#new-folder').onclick = () => {
   editFolder($('#draft'), '', folder === trash ? '' : folder);
 };
 menu.onclick = () => showSidebar(sidebar.hidden);
-$('#help').onclick = () => guide.showModal();
+$('#help').onclick = () => {
+  $('#guide-prompt').textContent = examplePrompt();
+  guide.showModal();
+};
 search.oninput = () => {
   if (!searchView) searchView = galleryView ?? camera();
   filter(true);
@@ -2974,15 +2976,15 @@ copyAI.onpointerenter = copyAI.onfocus = () => {
 copyAI.onclick = () => {
   if (selected) withNotes([...selectionSet], () => copyReference(promptText(), 'Prompt copied · Paste in chat'));
 };
-$('#instructions').onclick = () => {
-  const path = library + (folder ? folder + '/' : '');
-  copyReference(
-    'Save one standalone SVG (viewBox) or responsive HTML file per variant in ' +
-      path +
-      '. Use English filenames, a <title> in the first 16 KiB and inline CSS and scripts. Return paths only.',
-    'Instructions copied'
-  );
-};
+function designFolder() {
+  return (library ?? 'assets/') + (folder && folder !== trash ? folder + '/' : '');
+}
+function designInstructions() {
+  return 'Create a new standalone SVG (viewBox) or responsive HTML file per variant in ' + JSON.stringify(designFolder()) +
+    '. Use English filenames, a <title> in the first 16 KiB and inline CSS and scripts. Open Canvas previews saved files automatically. Return paths only.';
+}
+const examplePrompt = () => $('#instructions').title + '\n' + designInstructions();
+$('#instructions').onclick = () => copyReference(examplePrompt(), 'Copied · Edit the first line to try your own idea');
 selection.onclick = () => copy(selected ? selectionInOrder().map(tile => tile.title) : [folder && folder + '/']);
 $('#design-link').onclick = () => copyReference(location.href, 'Design link copied');
 $('#copy').onclick = () => copy();
@@ -4651,6 +4653,7 @@ function commands() {
     board && selected && ['Fit selection', () => fit(selectionSet), 'Shift+2'],
     board && ['Pause / Play', () => playback.click()],
     board && ['Import files', () => $('#import').click()],
+    board && ['Copy design instructions', () => copyReference(designInstructions(), 'Add these instructions to your request')],
     board && ['Export workspace', exportWorkspace], board && ['Import workspace', importWorkspace],
     board && ['New folder', () => $('#new-folder').click()],
     selected && ['Download', () => downloadButton.click(), mod + '+Shift+D'],
@@ -4659,7 +4662,7 @@ function commands() {
     selected && ['Copy path', () => selection.click(), mod + '+Shift+C'],
     undo.length && ['Undo', () => replay(), mod + '+Z'],
     redo.length && ['Redo', () => replay(true), mod + '+Shift+Z'],
-    ['Toggle sidebar', () => menu.click()], ['Quick guide', () => guide.showModal()],
+    ['Toggle sidebar', () => menu.click()], ['Quick guide', () => $('#help').click()],
     ...folderOrder.map(path => [path, () => openFolder(path), 'Folder']),
     ...[...tiles.values()].filter(t => t.folder !== trash && !isNote(t)).map(t =>
       [t.title, () => locate(t), 'File', t.key + (t.flags.favorite ? ' favorite' : '') + (t.flags.approved ? ' approved' : '')]),

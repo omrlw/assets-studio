@@ -195,7 +195,14 @@ header {
   gap: 12px;
 }
 .file-tools, .file { min-width: 0; }
-.file-tools { display: flex; gap: 10px; margin-left: calc(var(--sidebar-width) + var(--margin)); }
+.file-tools { justify-self: start; margin-left: calc(var(--sidebar-width) + var(--margin)); }
+.file, .playback { display: flex; align-items: center; }
+main:not(.expanded) .file { border-left: 1px solid var(--line); margin-left: 4px; padding-left: 4px; }
+.file:has(#selection:disabled) { display: none; }
+/* Keep the toolbar and canvas still when a selection changes. */
+.actions:has(#copy-ai:disabled) { visibility: hidden; }
+header:has(#layout:disabled) :is(.file-tools, .actions) { display: none; }
+header:has(#layout:disabled) .tools { grid-area: 1 / 1 / 2 / -1; justify-self: center; }
 #sidebar[hidden] ~ header .file-tools { margin-left: 54px; }
 .expanded .playback, main:not(.expanded) #design-link { display: none; }
 #design-link { color: var(--muted); }
@@ -211,7 +218,6 @@ header {
 #copy-ai { background: var(--blue); color: white; padding: 0 12px; margin-right: 4px; font-weight: 600; gap: 8px; }
 #copy-ai svg { width: 18px; height: 18px; }
 #copy-ai:enabled:hover { background: #075ede; }
-#copy-ai:disabled { background: var(--wash); color: var(--muted); opacity: 1; }
 .tools [aria-pressed=true], .tools button[aria-pressed=true]:enabled:hover { color: var(--blue); background: #eaf2ff; }
 main:not(.expanded) .tools hr:has(+ #compare[hidden] ~ #arrange[hidden]) { display: none; }
 #devices, #stepper { display: none; }
@@ -461,6 +467,7 @@ button[data-resize]:enabled:not(.caption):hover { background: transparent; }
 .art canvas, .capturing .art iframe, .stopped:not(.expanded) .art iframe { pointer-events: none; }
 #hover-box, #outline { position: absolute; pointer-events: none; outline: 1.5px solid var(--blue); background: #1166ef0d; }
 #outline { outline-width: 2px; background: #1166ef14; }
+#guide-prompt { white-space: pre-line; user-select: text; }
 #instructions { pointer-events: auto; padding: 0 14px; margin: 16px auto 0; background: var(--blue); color: white; }
 #instructions:enabled:hover { background: #075ede; }
 #sidebar:not([hidden]) ~ #empty { left: calc(50% + var(--sidebar-width) / 2); width: calc(90% - var(--sidebar-width)); }
@@ -477,7 +484,7 @@ button[data-resize]:enabled:not(.caption):hover { background: transparent; }
 .expanded .tile .art { height: 100%; outline: none; }
 .expanded #gallery { box-shadow: 0 0 0 1px #131d3712; }
 #empty, #feedback { position: absolute; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
-#empty { top: 50%; width: 85%; color: var(--label); overflow-wrap: anywhere; }
+#empty { top: 50%; width: 85%; max-width: 400px; color: var(--label); overflow-wrap: anywhere; }
 #empty strong { display: block; font-size: 18px; letter-spacing: -.03em; margin-bottom: 5px; }
 #feedback { bottom: 16px; background: var(--ink); color: white; padding: 9px 16px; border-radius: 10px; }
 #feedback:empty { display: none; }
@@ -516,6 +523,9 @@ blockquote { margin-top: 12px; background: var(--wash); padding: 14px; border-ra
   #download span, #selection svg { display: none; }
   #download { padding: 0; }
 }
+@container (width > 1220px) {
+  #sidebar:not([hidden]) ~ header:has(#layout:disabled) .tools { margin-left: var(--sidebar-width); }
+}
 @container (max-width: 1220px) {
   header, #menu, #sidebar { --margin: 10px; }
   header { grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
@@ -537,15 +547,12 @@ blockquote { margin-top: 12px; background: var(--wash); padding: 14px; border-ra
 @container (max-width: 560px) {
   .expanded .tools :is(input[type=radio], .background-divider) { display: none; }
   .expanded #device { width: 83px; }
-  .file-tools { gap: 5px; }
   #copy, #copy-ai { padding: 0 9px; }
 }
 @container (max-width: 450px) {
   .tools :is(input[type=radio], .background-divider) { display: none; }
   #copy-ai svg { display: none; }
   #selection { padding: 0 4px; }
-  #selection:disabled { display: none; }
-  .file:has(#selection:disabled) { display: none; }
   #copy { font-size: 0; width: 34px; padding: 0; gap: 0; }
   #copy svg { display: block; }
   .expanded :is(#zoom-in, #zoom-out) { display: none; }
@@ -635,14 +642,14 @@ main:is([data-tool=select],[data-tool=note]) .tile [data-resize] { display:none!
 }
 @container (max-width:400px) {
   #selection, #design-link { display:none; }
-  .file:has(#remove[hidden]):has(#restore[hidden]) { display:none; }
+  .file:has(#remove[hidden]):has(#restore[hidden]), .expanded .file-tools:has(#remove[hidden]):has(#restore[hidden]) { display:none; }
 }
 @container (max-width:365px) {
   .expanded #stepper { display:none; }
   .actions #copy-ai { font-size:0; padding:0; gap:0; }
   .actions #copy-ai svg { display:block; }
   .actions button, .file button, #selection-tools { min-width:28px; padding-inline:3px; }
-  .file-tools, .actions { gap:1px; }
+  .actions { gap:1px; }
   .actions #selection-tools { margin-right:0; }
 }
 @media (prefers-reduced-motion:no-preference) {

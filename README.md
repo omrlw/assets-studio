@@ -6,7 +6,7 @@ Design alongside your chat. Open Canvas watches a local folder of standalone des
 
 1. Download and run [OpenCanvasSetup.exe](https://github.com/omrlw/open-canvas/releases/latest/download/OpenCanvasSetup.exe) for Windows x64. It installs the app and its private Node runtime for your Windows account and adds **Open Canvas** to Start.
 2. Choose **Open folder…** or a recent project. Use **Copy link** for the browser inside Codex or **Open in browser** for your default browser.
-3. Open that project in your agent. Ask it to “Design three pricing cards in Open Canvas.” If the project has its own instructions, use **Copy instructions** on the empty canvas to tell the agent where to save files.
+3. Open the **same folder** in Codex, Claude Code or another agent with file access. On the empty canvas, click **Copy example prompt** and paste it in chat. Send it as written to try the interactive weather card, or replace the first line with your idea. The second line tells the agent where to write the file, even if it ignores `AGENTS.md`.
 4. Keep the app minimized while you work. **Stop**, switching projects or closing the app stops the current server. Closing a browser tab leaves it running.
 
 The installer works offline. The build in this workspace is unsigned. To remove it, close the app, delete its Start menu shortcut and remove `%LOCALAPPDATA%\Programs\Open Canvas`. Recent paths live in `%LOCALAPPDATA%\Open Canvas\recent.txt`. Canvas preferences are stored locally in the browser.
@@ -17,7 +17,9 @@ The installer works offline. The build in this workspace is unsigned. To remove 
 - A legacy project with only `assets-studio/assets/` continues using that directory. If both layouts exist, the root `assets/` takes priority. Select either design directory directly to choose explicitly.
 - Selecting a folder named `assets` directly uses that folder as the root. References then start with `./`. The app leaves the enclosing project alone.
 
-The runtime stays in the installation. No terminal, account, SDK, package installation or per-project configuration is needed. Only open trusted designs. They can run scripts automatically in sandboxed preview frames.
+An empty `assets/` and `AGENTS.md` are all you should see in a new project. The viewer and server stay in the installation. The canvas updates when a file is saved. A chat without folder access can provide code for you to save there. Only open trusted designs. They can run scripts automatically in sandboxed preview frames.
+
+To reuse the example, open **Quick guide**. To append just the saving rules to an existing request, use **Ctrl/Cmd+K → Copy design instructions**.
 
 ## Canvas and Focus
 

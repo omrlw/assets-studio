@@ -165,7 +165,9 @@ de operaciones. Favoritos, aprobaciones y bloqueos pertenecen al visor.
 El agente debe poder diseñar en segundos y dedicar su razonamiento a la
 petición creativa. Las instrucciones de diseño caben en un `AGENTS.md`
 breve y local a la carpeta. Indican dónde guardar, qué formatos usar y
-qué devolver. El usuario puede copiarlas desde el lienzo vacío.
+qué devolver. El lienzo vacío ofrece un ejemplo listo para enviar que
+incluye un encargo concreto y la ruta de destino, incluso si el agente
+no lee las instrucciones del proyecto.
 
 Cada variante es un archivo autónomo. El agente puede usar libremente
 las tecnologías del navegador sin aprender la arquitectura del visor,
