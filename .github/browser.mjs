@@ -437,7 +437,7 @@ async function exercise(page, first, directory) {
     {
       name: 'Widget.html',
       mimeType: 'text/html',
-      buffer: Buffer.from('<title>Widget</title><div style="width:180px;height:520px"></div>')
+      buffer: Buffer.from('<!doctype html><title>Widget</title><style>body{margin:0;padding:24px;min-height:100vh;box-sizing:border-box;display:grid;place-items:center}</style><div style="width:180px;height:520px"></div>')
     },
     {
       name: 'Long.html',
@@ -468,7 +468,20 @@ async function exercise(page, first, directory) {
     });
   const size = async name => file('F3/Nested/' + name + '.html').evaluate(t => [t.w, t.h, t.scale]);
   assert((await size('Button'))[0] < 200);
-  assert((await size('Widget'))[1] >= 500);
+  assert.deepEqual(await size('Widget'), [228, 568, 1]);
+  const widget = file('F3/Nested/Widget.html');
+  await widget.locator('.caption').click();
+  const overflow = () => widget.frameLocator('iframe').locator('body').evaluate(() => {
+    const root = document.scrollingElement;
+    return root.scrollHeight - root.clientHeight;
+  });
+  assert.equal(await overflow(), 0);
+  const grip = widget.locator('[data-resize=y]');
+  await drag(grip, 0, -60);
+  assert(await overflow() > 0);
+  await grip.dblclick();
+  await page.waitForFunction(() => document.querySelector('.tile[title="F3/Nested/Widget.html"]').h === 568);
+  assert.equal(await overflow(), 0);
   assert((await size('Long'))[2] < 0.6);
   await check();
   console.log('Cursor and inspection in Focus');

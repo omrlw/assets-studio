@@ -40,7 +40,9 @@ test('packed CLI and desktop lifecycle keep the runtime outside projects', { tim
   const run = (...args) => execFileSync(process.execPath, [entry, ...args], { cwd, encoding: 'utf8' });
   assert.match(run('--help'), /Open Canvas/);
   assert.deepEqual(await readdir(cwd), []);
-  run('--init');
+  const prompt = run('--prompt');
+  assert.match(prompt, /^Design a Lima weather card.*\r?\nSave .*"assets\/"/);
+  assert.match(prompt, /Return paths only\.\s*$/);
   assert.deepEqual((await readdir(cwd)).sort(), ['AGENTS.md', 'assets']);
   assert.deepEqual(await readFile(join(cwd, 'AGENTS.md')), await readFile(join(pkg, 'AGENTS.md')));
   await writeFile(join(cwd, 'AGENTS.md'), 'Landing rules');

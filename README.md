@@ -11,7 +11,29 @@ Design alongside your chat. Open Canvas watches a local folder of standalone des
 
 The installer works offline. The build in this workspace is unsigned. To remove it, close the app, delete its Start menu shortcut and remove `%LOCALAPPDATA%\Programs\Open Canvas`. Recent paths live in `%LOCALAPPDATA%\Open Canvas\recent.txt`. Canvas preferences are stored locally in the browser.
 
-### Opening existing work
+## Terminal
+
+From your project folder, run this with Node.js 22.13+, npm and Git.
+
+```sh
+npx --yes github:omrlw/open-canvas#v2.3.1
+```
+
+The command prints a local link and opens your browser in an interactive terminal. Keep the terminal running. Press Ctrl+C to stop. Append `--no-open` for the link only, `--init` to prepare the folder and exit, or `--prompt` to prepare it and print a ready-to-paste design request without starting a server.
+
+## Start from chat
+
+In an agent with terminal and file access, paste this into a new project. Replace the design request with your own.
+
+```text
+Run npx --yes github:omrlw/open-canvas#v2.3.1 --no-open in the background from this folder.
+Create a Lima weather card with a day/night toggle as one standalone HTML file in assets/.
+Return the local canvas URL and the file path.
+```
+
+If the viewer is already running, send just the design request. The viewer never calls a model.
+
+## Opening existing work
 
 - Select a project root to use its `assets/` directory. Open Canvas creates that folder and a short root `AGENTS.md` if absent. Existing instructions are preserved.
 - A legacy project with only `assets-studio/assets/` continues using that directory. If both layouts exist, the root `assets/` takes priority. Select either design directory directly to choose explicitly.
@@ -30,7 +52,7 @@ To reuse the example, open **Quick guide**. To append just the saving rules to a
 - Middle-drag, Space-drag or use **Hand** to pan. Ctrl/Cmd-wheel zooms around the pointer. Shift+1 fits all, Shift+2 fits the selection. Scrolling inside a live design stays there.
 - **Pause** requests stills on Canvas. Focus opens a live view. Compare has its own pause control. A temporary frame may run scripts to capture a still. Slow initialization and discarded graphics buffers can affect the result.
 
-Resize a selected design using the right edge, bottom edge or corner handle. Hold Shift to keep its proportions. The badge shows the preview width and height in CSS pixels. Double-click a handle to reset. Right-click a caption for **Viewport and scale** or **Auto fit**. The first visible render estimates content size, preserves aspect ratio and gives tall pages a representative viewport. Manual sizes override automatic measurements. Drag with Alt to bypass magnetic alignment. Movement and resizing still leave space between designs. With multiple designs selected, use the alignment icon for alignment, equal gaps, distribution and automatic arrangement.
+Resize a selected design using the right edge, bottom edge or corner handle. Hold Shift to keep its proportions. The badge shows the preview width and height in CSS pixels. Double-click a handle to reset. Right-click a caption for **Viewport and scale** or **Auto fit**. Auto fit measures the content and its spacing. Tall responsive pages get a wider preview and a second measurement after reflow. Pages that exceed 4,096 CSS pixels or grow with the viewport remain scrollable. Resize manually or enter Focus for normal scrollbars. Drag with Alt to bypass magnetic alignment. Movement and resizing still leave space between designs. With multiple designs selected, use the alignment icon for alignment, equal gaps, distribution and automatic arrangement.
 
 **Copy and paste**. Select one or more titles, press Ctrl/Cmd+C, point to a spot and press Ctrl/Cmd+V in this tab or another open tab of the same project and origin. Keep the source tab open for cross-tab copies. If the browser strips custom clipboard types, use Copy source. Each paste creates independent files, preserves preview sizes and spacing, and selects the copies. All assets keeps the original folders. Open a specific folder before pasting to put the copies there. Collisions get numbered. If a source changes, copy it again. The keyboard shortcut uses a local reference to avoid loading the source. The **Copy** button copies original source for other apps and also supports pasting on Canvas. Click the title to return keyboard focus from an interactive design.
 
@@ -95,7 +117,7 @@ npm test
 npm run bench
 ```
 
-The first command serves the examples in a checkout. The positional form watches a specific design directory. All print the loopback URL. Ctrl+C stops the server. The old `assets-studio` CLI alias and `--no-open` remain accepted. `--init` now prepares the project without copying a runtime.
+The first command serves the examples in a checkout. The positional form watches a specific design directory. Source checkouts print the loopback URL without opening a browser. The old `assets-studio` CLI alias remains available.
 
 - `project.js` resolves the project layout. `server.js` handles process lifetime and CLI arguments.
 - `core.js` exports `startCanvas({ directory, prefix, port })`, returning the local URL and a close function. It indexes titles, watches the design directory, serves immutable originals and sends file deltas via Server-Sent Events.

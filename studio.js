@@ -3,7 +3,7 @@ import { editNote, renderNote } from './notes.js';
 import { undo, redo, replaying, record, replayOperation, changes, mutate, latest, rebase } from './history.js';
 import { arrangeComparison, freezeVariant, syncReading } from './comparison.js';
 import { canvasType, connectClipboard, sharedSelection, artSize, capture, visualDialog, extractParts, bitmapPart, sourceDigest, validateMarkup } from './clipboard.js';
-import { previewPrompt, draftKey, referenceBuilder, designProperties, contextText, distinct, variationPrompt } from './context.js';
+import { previewPrompt, draftKey, referenceBuilder, designProperties, contextText, distinct, variationPrompt, exampleBrief, examplePrompt, designInstructions } from './context.js';
 import { element, button, dialog, palette, presentation, historyPanel, renderExplorer, parentPath, drawMarks } from './workspace.js';
 import { adaptiveRenderer, previewCache, activate, stillRenderer } from './rendering.js';
 import { caption as captionHeight, bounds, overlaps, settle, snap, pack, bottom, spatialIndex } from './geometry.js';
@@ -479,6 +479,16 @@ function syncArt(art, reload = false) {
   if (comparison?.paused) freezeVariant(tile, comparison, notify);
 }
 
+function syncFrameMode(frame, tile) {
+  const canvasMode = !galleryView;
+  const autoFit = canvasMode && !tile.manual && !tile.flags.size;
+  if (frame.canvasMode === canvasMode && frame.autoFit === autoFit) return;
+  frame.canvasMode = canvasMode;
+  frame.autoFit = autoFit;
+  frame.contentWindow.postMessage({
+    canvasMode, autoFit, measure: autoFit && tile.measuredURL !== tile.asset.url, paused: !!comparison?.paused
+  }, '*');
+}
 function showMedia(tile, live) {
   const { art, asset } = tile;
   const { name, url } = asset;
@@ -487,10 +497,7 @@ function showMedia(tile, live) {
   if (current?.localName === (live ? 'iframe' : 'img') && current.asset === asset) {
     if (live) {
       if (current.tabIndex !== tabIndex) current.tabIndex = tabIndex;
-      if (current.expanded !== !!galleryView) {
-        current.expanded = !!galleryView;
-        current.contentWindow?.postMessage({ canvasMode: !galleryView }, '*');
-      }
+      if (!current.onload) syncFrameMode(current, tile);
       if (!current.onload && (galleryView || tile.links?.length || (picking() && renderer.target === tile)))
         activate(current).catch(() => notify('Inspector unavailable'));
     }
@@ -500,7 +507,6 @@ function showMedia(tile, live) {
   const media = clone(live ? 'html' : 'svg');
   media.asset = asset;
   media.focused = live && (!!galleryView || (picking() && (tile === renderer.target || tile === selected)) || !!tile.links?.length || asset.format === 'svg');
-  media.expanded = !!galleryView;
   if (live) {
     media.tabIndex = tabIndex;
     art.failed = null;
@@ -518,7 +524,7 @@ function showMedia(tile, live) {
       media.onload = null;
       if (!media.isConnected || tile.asset !== asset) return;
       art.querySelector('canvas')?.remove();
-      media.contentWindow.postMessage({ canvasMode: !galleryView, paused: !!comparison?.paused }, '*');
+      syncFrameMode(media, tile);
       if (tile.reading) inspect('restore', tile.reading, tile);
       if (tile === selected && picks.length && !pendingPick) inspect('restorePicks', { links: picks.map(p => p.link), seq: ++sequence });
       if (tile.links?.length) refreshPins(tile);
@@ -530,7 +536,7 @@ function showMedia(tile, live) {
     media.onload = () => {
       if (!media.isConnected) return;
       const [w, h] = asset.dimensions ?? [media.naturalWidth, media.naturalHeight];
-      naturalSize(tile, w, h, true);
+      naturalSize(tile, w, h);
     };
     media.onerror = () => {
       if (!media.isConnected) return;
@@ -1111,41 +1117,61 @@ function restoreSize(tile) {
   else fitPreview(tile, w, h, scale, fit);
 }
 function fitPreview(tile, w, h, scale, fit) {
-  setTileSize(tile, Math.max(minWidth, Math.round(w * fit)), Math.max(minHeight, Math.round(h * fit)),
+  setTileSize(tile, Math.max(minWidth, Math.ceil(w * fit)), Math.max(minHeight, Math.ceil(h * fit)),
     tile.asset.format === 'html' ? scale * fit : scale);
 }
-function naturalSize(tile, w, h, compact = false) {
+function measurePreview(art, data) {
+  const tile = art.parentElement;
+  if (tile.manual || tile.flags.size || galleryView) return;
+  const frame = art.firstElementChild;
+  if (data.recheck ? !frame.checking : tile.measuredURL === tile.asset.url) return;
+  frame.checking = false;
+  let [w, h] = data.measure;
+  if (![w, h].every(n => Number.isFinite(n) && n > 0 && n < 1000000)) return;
+  tile.measuredURL = tile.asset.url;
+  if (tile.asset.format === 'svg') return naturalSize(tile, w, h);
+  // Give a tall responsive page desktop width, then read its actual height
+  // once at that width. Repeated growth would never settle for vh sections.
+  if (!data.recheck && !data.compact && h > 1200 && w < 1200) {
+    w = 1200;
+    h = 850;
+  }
+  return naturalSize(tile, Math.min(w, maxSize), Math.min(h, maxSize), !data.recheck);
+}
+function naturalSize(tile, w, h, recheck = false) {
   if (![w, h].every(n => Number.isFinite(n) && n > 0 && n < 100000) || tile.manual || tile.flags.size || galleryView) return;
-  const scale = Math.min(1, 520 / w, 560 / h);
+  const image = tile.asset.format !== 'html';
+  const scale = Math.min(1, 520 / w, image ? 560 / h : 1);
   const next = [
-    Math.max(minWidth, Math.round(w * scale)),
-    Math.max(minHeight, Math.round(h * scale)),
-    compact ? 1 : scale
+    Math.max(minWidth, Math.ceil(w * scale)),
+    Math.max(minHeight, Math.ceil(h * scale)),
+    image ? 1 : scale
   ];
   if (tile.natural?.every((n, i) => n === next[i])) return;
   tile.natural = next;
   if (!autoFrame) autoFrame = requestAnimationFrame(applyMeasurements);
-  measured.add(tile);
+  measured.set(tile, recheck && w !== Math.round(tile.w / tile.scale));
 }
 let autoFrame;
-const measured = new Set();
+const measured = new Map();
 function applyMeasurements() {
   cancelAnimationFrame(autoFrame);
   autoFrame = null;
   if (!measured.size || pan || region || galleryView) return;
-  for (const tile of measured) {
+  for (const [tile, recheck] of measured) {
     if (!tile.isConnected || !tile.natural || tile.manual || tile.flags.size) continue;
     const [w, h, scale] = tile.natural;
-    if (free && !tile.hidden && positions.has(tile.title) && (w > tile.w || h > tile.h)) {
-      // A live save must not move a Free layout. Fit growth inside the old
-      // footprint only when it would collide with another design.
-      const box = { x: tile.x, y: tile.y, w, h };
-      if (visible.some(t => t !== tile && overlaps(box, t))) {
-        fitPreview(tile, w, h, scale, Math.min(tile.w / w, tile.h / h));
-        continue;
-      }
+    // Preserve Free positions if growth would collide with another design.
+    const grows = w > tile.w || h > tile.h;
+    const box = { x: tile.x, y: tile.y, w, h };
+    if (grows && free && !tile.hidden && positions.has(tile.title) && visible.some(t => t !== tile && overlaps(box, t)))
+      fitPreview(tile, w, h, scale, Math.min(tile.w / w, tile.h / h));
+    else restoreSize(tile);
+    const frame = tile.art.firstElementChild;
+    if (recheck && frame?.contentWindow) {
+      frame.checking = true;
+      frame.contentWindow.postMessage({ recheck: true }, '*');
     }
-    restoreSize(tile);
   }
   measured.clear();
   layout();
@@ -2382,13 +2408,14 @@ window.onmessage = ({ origin, source, data }) => {
   const art = previewFrames.get(source);
   if (!onscreen.has(art) || art.firstElementChild?.contentWindow !== source) return;
   if (data?.issue) return reportIssue(art.parentElement, data.issue);
+  if (Array.isArray(data?.measure)) return measurePreview(art, data);
   if (guide.open || svgExport.open || editor.open) return;
   if (data?.middlePan === 'end' && pan?.source === source && pan.id === data.pointerId) return cancelDrag();
   if (data?.middlePan === 'start' && [data.pointerId, data.screenX, data.screenY].every(Number.isFinite)) {
     if (art.matches(':hover')) startMiddlePan(data, source);
     return;
   }
-  if (data?.inspect || data?.reading || data?.measure || data?.anchors || data?.context) {
+  if (data?.inspect || data?.reading || data?.anchors || data?.context) {
     const tile = art.parentElement;
     if (data.context) {
       if (!art.matches(':hover') || ![data.x, data.y].every(Number.isFinite)) return;
@@ -2398,17 +2425,6 @@ window.onmessage = ({ origin, source, data }) => {
         rect.x + (data.x * visual(tile) * zoom) / 100,
         rect.y + (data.y * visual(tile) * zoom) / 100
       );
-    }
-    if (Array.isArray(data.measure) && !tile.manual && !galleryView && tile.measuredURL !== tile.asset.url) {
-      let [w, h] = data.measure;
-      if (![w, h].every(n => Number.isFinite(n) && n > 0 && n < 1000000)) return;
-      tile.measuredURL = tile.asset.url;
-      if (tile.asset.format === 'svg') return naturalSize(tile, w, h, true);
-      if (!data.compact && h > 1200) {
-        w = Math.max(w, 1200);
-        h = 850;
-      }
-      return naturalSize(tile, w, Math.min(h, 1000));
     }
     return focusMessage(data, tile);
   }
@@ -2566,7 +2582,7 @@ $('#new-folder').onclick = () => {
 };
 menu.onclick = () => showSidebar(sidebar.hidden);
 $('#help').onclick = () => {
-  $('#guide-prompt').textContent = examplePrompt();
+  $('#guide-prompt').textContent = examplePrompt(designFolder());
   guide.showModal();
 };
 search.oninput = () => {
@@ -2979,12 +2995,8 @@ copyAI.onclick = () => {
 function designFolder() {
   return (library ?? 'assets/') + (folder && folder !== trash ? folder + '/' : '');
 }
-function designInstructions() {
-  return 'Create a new standalone SVG (viewBox) or responsive HTML file per variant in ' + JSON.stringify(designFolder()) +
-    '. Use English filenames, a <title> in the first 16 KiB and inline CSS and scripts. Open Canvas previews saved files automatically. Return paths only.';
-}
-const examplePrompt = () => $('#instructions').title + '\n' + designInstructions();
-$('#instructions').onclick = () => copyReference(examplePrompt(), 'Copied · Edit the first line to try your own idea');
+$('#instructions').title = exampleBrief;
+$('#instructions').onclick = () => copyReference(examplePrompt(designFolder()), 'Copied · Edit the first line to try your own idea');
 selection.onclick = () => copy(selected ? selectionInOrder().map(tile => tile.title) : [folder && folder + '/']);
 $('#design-link').onclick = () => copyReference(location.href, 'Design link copied');
 $('#copy').onclick = () => copy();
@@ -4653,7 +4665,7 @@ function commands() {
     board && selected && ['Fit selection', () => fit(selectionSet), 'Shift+2'],
     board && ['Pause / Play', () => playback.click()],
     board && ['Import files', () => $('#import').click()],
-    board && ['Copy design instructions', () => copyReference(designInstructions(), 'Add these instructions to your request')],
+    board && ['Copy design instructions', () => copyReference(designInstructions(designFolder()), 'Add these instructions to your request')],
     board && ['Export workspace', exportWorkspace], board && ['Import workspace', importWorkspace],
     board && ['New folder', () => $('#new-folder').click()],
     selected && ['Download', () => downloadButton.click(), mod + '+Shift+D'],

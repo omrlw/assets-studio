@@ -1,11 +1,9 @@
 (() => {
 // Keep scrolling inside this document, including at its boundaries. Constructed
 // stylesheets stay out of snapshots and leave the design's DOM untouched.
-{
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync('html,body{overscroll-behavior:contain!important}');
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-}
+const sheet = new CSSStyleSheet();
+sheet.replaceSync('html,body{overscroll-behavior:contain!important}');
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 addEventListener(
   'pointerdown',
   event => {
@@ -71,6 +69,16 @@ addEventListener(
     addEventListener('message', ({ source, origin, data }) => {
       if (source !== parent || origin !== location.origin) return;
       if (typeof data?.canvasMode === 'boolean') canvasMode = data.canvasMode;
+      if (typeof data?.autoFit === 'boolean') {
+        // Keep scrolling available for viewport-relative and overlong pages.
+        if (data.autoFit && sheet.cssRules.length === 1) sheet.insertRule('html{scrollbar-width:none!important}', 1);
+        if (!data.autoFit && sheet.cssRules.length > 1) sheet.deleteRule(1);
+        if (data.measure) visualReady().then(measureContent);
+      }
+      if (data?.recheck) {
+        const root = document.scrollingElement;
+        if (root) parent.postMessage({ measure: [root.scrollWidth, root.scrollHeight], recheck: true }, location.origin);
+      }
       if (data?.inspect === 'restore' && !inspecting) scrollTo(data.x, data.y);
       if (!inspecting && Array.isArray(data?.activate)) {
         inspecting = true;
@@ -283,26 +291,26 @@ addEventListener('message', async ({ source, origin, data, ports: [port] }) => {
 });
 document.currentScript.remove();
 
-// Measure once after paint. No persistent design observers.
-if (location.search && !location.search.endsWith('&capture')) {
-  addEventListener(
-    'load',
-    async () => {
-      await visualReady();
-      const root = document.scrollingElement;
-      if (!root || !document.body) return;
-      const children = [...document.body.children].filter(el => el.offsetWidth || el.getBoundingClientRect().width);
-      const rect = children.length === 1 && children[0].getBoundingClientRect();
-      const svg = children.length === 1 && children[0].localName === 'svg' && children[0].viewBox?.baseVal;
-      if (svg?.width && svg.height) return parent.postMessage({ measure: [svg.width, svg.height] }, location.origin);
-      const compact = rect && rect.width < innerWidth - 24 && rect.height > 0 &&
-        rect.left >= 0 && rect.top >= 0 && rect.height < 1200;
-      const w = compact ? rect.width + 32 : Math.max(root.scrollWidth, innerWidth);
-      const h = compact ? rect.height + 32 : Math.max(root.scrollHeight, innerHeight);
-      parent.postMessage({ measure: [Math.ceil(w), Math.ceil(h)], compact: !!compact }, location.origin);
-    },
-    { once: true }
-  );
+function measureContent() {
+  const root = document.scrollingElement;
+  if (!root || !document.body) return;
+  const children = [...document.body.children].filter(el => el.getBoundingClientRect().width);
+  const child = children.length === 1 && children[0];
+  const svg = child && child.localName === 'svg' && child.viewBox?.baseVal;
+  if (svg?.width && svg.height) return parent.postMessage({ measure: [svg.width, svg.height] }, location.origin);
+  const rect = child && child.getBoundingClientRect();
+  const compact = rect && rect.width < innerWidth - 24 && rect.height > 0 && rect.left >= 0 && rect.top >= 0;
+  let w = root.scrollWidth, h = root.scrollHeight;
+  if (compact) {
+    // Centering space is expendable. Authored margins and padding are not.
+    const body = getComputedStyle(document.body);
+    const item = getComputedStyle(child);
+    const inset = side => (parseFloat(body['margin' + side]) || 0) + parseFloat(body['padding' + side]) +
+      (parseFloat(item['margin' + side]) || 0);
+    if (w <= innerWidth) w = rect.width + inset('Left') + inset('Right');
+    if (h <= innerHeight) h = rect.height + inset('Top') + inset('Bottom');
+  }
+  parent.postMessage({ measure: [Math.ceil(w), Math.ceil(h)], compact: !!compact }, location.origin);
 }
 addEventListener('contextmenu', event => {
   if (

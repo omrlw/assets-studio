@@ -43,8 +43,9 @@ en las herramientas que el usuario ya eligió.
 ## La experiencia que buscamos
 
 1. **Abre una carpeta.** Instalas la aplicación una vez, eliges un proyecto
-   y obtienes un enlace local. Puedes volver desde Recientes. Sin terminal,
-   `npx`, cuentas ni configuración por proyecto.
+   y obtienes un enlace local. Puedes volver desde Recientes o iniciar
+   el mismo visor con `npx` desde una terminal o un agente. Sin cuentas
+   ni configuración por proyecto.
 2. **Abre el lienzo junto al chat.** Con `Copy link` llevas la URL al
    navegador integrado de Codex. Con `Open in browser` usas tu navegador
    habitual. El enlace abre el proyecto o un diseño concreto.
