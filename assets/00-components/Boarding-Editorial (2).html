@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boarding — Signal Orange</title>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    display: grid;
+    place-items: center;
+    min-height: 100svh;
+    margin: 0;
+    padding: 28px;
+    background: #201714;
+    color: #201714;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+
+  article {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 112px;
+    width: min(820px, 100%);
+    overflow: hidden;
+    background: #c93c1e;
+    color: #fff0d6;
+    box-shadow: 0 30px 80px #0005;
+  }
+
+  main { padding: clamp(28px, 6vw, 62px); }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(88px, 17vw, 168px);
+    font-weight: 900;
+    letter-spacing: -.105em;
+    line-height: .68;
+  }
+
+  h1 span { display: block; }
+
+  h1 span + span {
+    margin-top: 20px;
+    color: #fff0d6;
+  }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 42px;
+    padding-top: 16px;
+    border-top: 1px solid #fff0d666;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+
+  aside {
+    display: grid;
+    place-items: center;
+    border-left: 2px dashed #20171480;
+  }
+
+  .barcode {
+    width: 46px;
+    height: 190px;
+    background: repeating-linear-gradient(
+      180deg,
+      #201714 0 2px,
+      transparent 2px 5px,
+      #201714 5px 6px,
+      transparent 6px 9px,
+      #201714 9px 13px,
+      transparent 13px 16px
+    );
+  }
+
+  @media (max-width: 560px) {
+    body { padding: 16px; }
+    article { grid-template-columns: minmax(0, 1fr) 64px; }
+    main { padding: 28px 22px; }
+    h1 { margin-top: 0; }
+    .barcode { width: 30px; height: 150px; }
+  }
+</style>
+<article aria-label="Boarding pass for flight 204 from LIM to CUZ">
+  <main>
+    <h1><span>LIM</span><span>CUZ</span></h1>
+    <footer><span>Flight 204</span><span>Boarding pass</span></footer>
+  </main>
+  <aside aria-label="Boarding pass barcode">
+    <div class="barcode" aria-hidden="true"></div>
+  </aside>
+</article>
+</html>

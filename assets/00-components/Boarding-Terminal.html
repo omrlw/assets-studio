@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boarding — Terminal Green</title>
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    display: grid;
+    place-items: center;
+    min-height: 100svh;
+    margin: 0;
+    padding: 28px;
+    background: #d7ff42;
+    color: #f5f5eb;
+    font-family: Arial, Helvetica, sans-serif;
+  }
+
+  article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 230px;
+    width: min(940px, 100%);
+    overflow: hidden;
+    border-radius: 26px;
+    background: #14160f;
+    color: #f5f5eb;
+    box-shadow: 0 28px 70px #00000038;
+  }
+
+  main { padding: clamp(28px, 6vw, 64px); }
+
+  h1 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin: clamp(42px, 7vw, 76px) 0 0;
+    font-size: clamp(58px, 11vw, 112px);
+    font-weight: 800;
+    letter-spacing: -.075em;
+    line-height: .82;
+  }
+
+  .route {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 24px;
+    color: #d7ff42;
+  }
+
+  .route::before {
+    width: 100%;
+    height: 2px;
+    background: currentColor;
+    content: "";
+  }
+
+  .route::after {
+    width: 0;
+    height: 0;
+    margin-left: -13px;
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+    border-left: 8px solid currentColor;
+    content: "";
+  }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 34px;
+    padding-top: 14px;
+    border-top: 1px solid #ffffff38;
+    color: #f5f5eb;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+
+  footer span:first-child { color: #d7ff42; }
+
+  aside {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 30px 22px;
+    background: #24281b;
+  }
+
+  aside span {
+    color: #d7ff42;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+  }
+
+  .barcode {
+    width: 100%;
+    height: 112px;
+    background: repeating-linear-gradient(
+      90deg,
+      #f5f5eb 0 2px,
+      transparent 2px 5px,
+      #f5f5eb 5px 6px,
+      transparent 6px 10px,
+      #f5f5eb 10px 14px,
+      transparent 14px 17px
+    );
+  }
+
+  @media (max-width: 560px) {
+    body { padding: 16px; }
+    article { grid-template-columns: 1fr; }
+    main { padding: 30px 24px; }
+    h1 { margin-top: 54px; }
+    aside {
+      flex-direction: row;
+      justify-content: space-between;
+      padding: 18px 24px;
+    }
+    .barcode { width: 45%; height: 52px; }
+  }
+</style>
+<article aria-label="Boarding pass for flight 204 from LIM to CUZ">
+  <main>
+    <h1><span>LIM</span><span class="route" aria-hidden="true"></span><span>CUZ</span></h1>
+    <footer><span>Flight 204</span><span>Boarding pass</span></footer>
+  </main>
+  <aside aria-label="Boarding pass barcode">
+    <span>204</span>
+    <div class="barcode" aria-hidden="true"></div>
+  </aside>
+</article>
+</html>

@@ -302,7 +302,7 @@ export async function png(tile, source) {
     if (!frame && /<(?:canvas|script)\b/i.test(source)) throw new Error('Frame unavailable');
     const view = frame ? await snapshot(frame) : source;
     if (view instanceof Blob) return view;
-    source = htmlImage(view, art.clientWidth, art.clientHeight);
+    source = htmlImage(view, art.firstElementChild?.clientWidth || art.clientWidth, art.firstElementChild?.clientHeight || art.clientHeight);
   }
   const canvas = frozen ?? await raster(source, 4096);
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject()));

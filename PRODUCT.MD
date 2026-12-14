@@ -1,0 +1,208 @@
+# Open Canvas
+
+**Un lienzo local para diseñar junto al chat de tu agente.**
+
+Pides un diseño, lo ves aparecer al lado de la conversación y señalas
+qué quieres cambiar. El mismo flujo sirve para un icono, una animación,
+una landing completa o un prototipo interactivo.
+
+> El chat es el editor.  
+> El navegador ejecuta el diseño.  
+> Open Canvas es el lienzo.  
+> Los archivos son la fuente de verdad.
+
+**Native. Minimal. Fast. AI-first.**
+
+Este documento guía el desarrollo del producto. Describe la experiencia
+que queremos construir. Queda fuera de la distribución y de las
+instrucciones que recibe el agente al diseñar.
+
+La prioridad es que el agente dedique su contexto y razonamiento al diseño
+o al desarrollo. **El visor consume cero tokens y el contexto adicional
+que exige al agente debe ser prácticamente nulo.** El usuario debe poder
+abrir el proyecto, identificar la siguiente acción y ver el resultado
+sin aprender a operar el visor.
+
+## La experiencia que buscamos
+
+1. **Abre una carpeta.** Instalas la aplicación una vez, eliges un proyecto
+   y obtienes un enlace local. Puedes volver desde Recientes. Sin terminal,
+   `npx`, cuentas ni configuración por proyecto.
+2. **Abre el lienzo junto al chat.** Con `Copy link` llevas la URL al
+   navegador integrado de Codex. Con `Open in browser` usas tu navegador
+   habitual. El enlace abre el proyecto o un diseño concreto.
+3. **Pide un diseño.** «Diseña tres propuestas de una landing para mi
+   estudio en Open Canvas». El agente escribe archivos en la carpeta de
+   diseños. El lienzo se actualiza al guardar.
+4. **Señala el cambio.** Elige una propuesta, selecciona su título y pulsa
+   `Copy to AI`. Pega la referencia en el chat y añade «Haz que ocupe dos
+   líneas en móvil y conserva el tamaño en escritorio».
+5. **Comprueba el resultado.** El visor conserva el ancho, el zoom y la
+   posición de lectura al actualizar. Puedes seguir iterando, copiar el
+   código o usar directamente el archivo.
+
+El enlace se necesita al abrir el proyecto. Durante la sesión, cada
+iteración ocurre entre el chat y el lienzo ya abiertos.
+
+## Separación de responsabilidades
+
+| Parte | Responsabilidad |
+| --- | --- |
+| Aplicación local | Elegir carpeta, recordar proyectos, iniciar y detener el servidor local y ofrecer el enlace. |
+| Navegador | Ejecutar HTML, CSS, JavaScript, SVG, Canvas, WebGL y shaders de forma nativa. |
+| Visor | Presentar, comparar, seleccionar, referenciar y exportar diseños. |
+| Agente | Interpretar el pedido y crear o modificar los archivos con sus propias herramientas. |
+| Proyecto | Conservar los diseños y las instrucciones mínimas para trabajar en esa carpeta. |
+
+El agente y el visor comparten archivos. Cualquier agente con acceso a la
+carpeta puede participar. El usuario elige cuándo llevar una referencia al
+chat. La aplicación funciona en local, sin llamadas a modelos ni telemetría.
+
+El visor y el servidor viven en la instalación. Las preferencias quedan
+en el dispositivo. Al abrir un proyecto existente se respetan sus archivos
+e instrucciones. El visor observa únicamente la carpeta de diseños.
+
+## Una interfaz que deja espacio al diseño
+
+El lienzo debe funcionar bien en el espacio estrecho que deja el chat.
+Priorizar el diseño visible, permitir ocultar la barra lateral y mostrar
+las herramientas según la tarea.
+
+- **Canvas** permite organizar carpetas, explorar el lienzo y comparar
+  variantes. Aquí el cursor selecciona diseños completos.
+- **Grouped** ordena el lienzo por carpeta siguiendo la barra lateral, con
+  encabezado, recuento y filas que se ajustan al espacio. **Free** conserva
+  la carpeta en la etiqueta de cada diseño de la vista general. Se puede
+  volver a agrupar sin borrar la distribución libre. Arrastrar o pegar desde
+  Grouped activa Free y respeta las posiciones manuales ya guardadas. Cada carpeta conserva su propia cámara y sus tamaños. El explorador sincroniza archivo y selección en ambas direcciones.
+- **Ctrl/Cmd+C y Ctrl/Cmd+V** permiten reutilizar una selección en la misma
+  pestaña. Cada copia es un archivo independiente. Se mantienen el tamaño
+  y la distancia entre componentes. All assets conserva las carpetas de
+  origen y una carpeta abierta actúa como destino.
+- **Notas** (N) vincula comentarios a carpetas, componentes, selecciones,
+  elementos o regiones. Una nota libre se crea sobre el fondo. Cada archivo
+  `*.note.md` conserva el comentario y referencias legibles. Al mover o
+  renombrar desde el visor se actualizan las referencias estructuradas.
+  El administrador reúne comentarios por carpeta o archivo para revisarlos,
+  resolverlos, reasignarlos y copiarlos al chat.
+- **Compare** (C) presenta variantes en cuadrícula, en paralelo o por turnos.
+  Permite revisar a un ancho común y sincronizar el desplazamiento de página.
+- **Focus** se abre con F y muestra un diseño a la vez. Permite recorrer una página larga,
+  ajustar el ancho y probar vistas de escritorio, tableta y móvil.
+- **Select** (S) resalta elementos en Canvas, Focus y Compare. Un clic lo
+  selecciona sin activar enlaces, enviar formularios ni editar el archivo.
+  La copia intenta conservar HTML o SVG editable. Una región o una captura
+  de Canvas produce un PNG estático. Ctrl/Cmd+D duplica y Ctrl/Cmd+Z deshace.
+- **Hand** desplaza el lienzo. **Interact** devuelve los gestos y clics
+  al diseño para probarlo tal como se creó.
+
+Aprovechar las anotaciones del navegador cuando estén disponibles.
+Seleccionar y copiar referencias debe ser posible también en un
+navegador convencional. En Canvas 2D o WebGL se puede señalar una región
+cuando el dibujo carece de elementos individuales seleccionables.
+
+### Copy to AI
+
+En la barra de acciones superior derecha, colocar **Copy to AI** inmediatamente
+a la izquierda del grupo **Copy**. Debe tener su
+propio botón visible, fuera del menú de formatos.
+
+```text
+[ Copy to AI ]  [ Copy ▾ ]  [ Download ]
+```
+
+**Copy** conserva el código original y las opciones de formato.
+**Copy to AI** prepara un inicio de petición breve con los archivos,
+el objetivo concreto cuando se haya seleccionado uno y una línea
+`Task:` que el usuario completa en el chat.
+
+| Selección | Contenido del portapapeles |
+| --- | --- |
+| Diseños o notas | Rutas relativas entre comillas, en el orden seleccionado. |
+| Elemento HTML o SVG | Ruta, selector existente si es fiable y un fragmento breve de texto cuando ayude a distinguirlo. |
+| Región gráfica | Ruta, límites de la región y dimensiones de la vista como referencia. |
+| Sin selección | Botón desactivado. En un lienzo vacío, ofrecer las instrucciones iniciales por separado. |
+
+Al seleccionar el título de una landing, el usuario podría pegar esta
+referencia en el chat.
+
+```text
+In "assets/Landing.html"
+Target: .hero h1 · «Diseñamos espacios para vivir»
+Task:
+```
+
+La acción solo copia. El usuario decide qué añadir y cuándo enviarlo.
+Evitar volcar el HTML completo, el árbol DOM, los estilos o el historial.
+Si la selección es ambigua, conservar el contexto visible útil y omitir
+cualquier selector que pueda apuntar al elemento equivocado.
+
+## Contexto mínimo para el agente
+
+El agente debe poder diseñar en segundos y dedicar su razonamiento a la
+petición creativa. Las instrucciones de diseño caben en un `AGENTS.md`
+breve y local a la carpeta. Indican dónde guardar, qué formatos usar y
+qué devolver. El usuario puede copiarlas desde el lienzo vacío.
+
+Cada variante es un archivo autónomo. El agente puede usar libremente
+las tecnologías del navegador sin aprender la arquitectura del visor,
+instalar paquetes, importar un SDK, añadir identificadores especiales
+ni generar archivos auxiliares.
+
+La complejidad de cada diseño permanece dentro del diseño. Las ayudas de
+selección pertenecen a la previsualización y nunca se guardan en el
+original ni se exportan. Añadir herramientas al visor debe costar cero
+instrucciones adicionales al agente.
+
+## Rendimiento y simplicidad
+
+- Mantener el núcleo pequeño, con código limpio, tecnologías nativas del
+  navegador y Node.js, sin dependencias obligatorias ni compilación para
+  desarrollar el visor. El empaquetado pertenece a la distribución.
+- Reutilizar el navegador que el usuario ya tiene abierto. Mantener el
+  proyecto disponible mientras la aplicación local esté minimizada.
+- Reaccionar a cambios de archivos y actualizar solo los diseños afectados.
+  Evitar trabajo continuo en reposo.
+- Ejecutar las previsualizaciones visibles. En Focus, suspender las demás.
+  Activar el selector al usarlo y cargar los exportadores bajo demanda.
+- Medir arranque, tiempo desde el guardado hasta la actualización, memoria,
+  CPU y GPU con galerías reales, páginas largas y diseños animados.
+- Mantener el consumo del visor en **cero tokens**. El agente utiliza su
+  propio contexto cuando el usuario le pide trabajo.
+
+Antes de agregar código, comprobar si basta con simplificar lo existente
+o aprovechar una capacidad del navegador o del agente.
+
+## Identidad visual del visor
+
+Interfaz profesional, minimalista e intuitiva. Tipografía del sistema,
+superficies neutras, controles compactos, iconos lineales, sombras discretas
+y transiciones breves. Reservar el azul para indicar acción, foco y selección.
+La paleta guía la interfaz de Open Canvas. Cada diseño tiene libertad cromática.
+
+| Uso | Color |
+| --- | --- |
+| Lienzo claro | `#F9FAFB` |
+| Paneles flotantes | `#FFFFFF` |
+| Texto principal | `#181A21` |
+| Texto secundario | `#676D79` |
+| Etiquetas | `#5E6674` |
+| Selección y foco | `#1166EF` |
+| Énfasis | `#075EDE` |
+| Fondo al pasar el cursor | `#F1F3F6` |
+| Separadores | `#E5E7EC` |
+| Lienzo oscuro | `#1B1D22` |
+| Etiquetas sobre oscuro | `#B6BFCD` |
+| Énfasis sobre oscuro | `#75B3FF` |
+| Cuadrícula de transparencia | `#FFFFFF` y `#E9EBEF` |
+
+## Criterio de producto
+
+¿Puede alguien abrir una carpeta, pedir una landing, señalar un botón y
+verlo cambiar sin abandonar el chat y el lienzo ni explicar al agente
+cómo funciona el visor?
+
+> Maximum creative freedom.  
+> Minimum computational overhead.  
+> Minimum cognitive overhead.  
+> Minimum AI context overhead.
