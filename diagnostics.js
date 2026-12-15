@@ -24,9 +24,17 @@
     const root = document.scrollingElement;
     if (!root || !document.body) return;
     if (document.body.textContent === 'Invalid SVG') return report('SVG', 'Invalid SVG markup');
+    // Extracted selections keep display:contents ancestors that have no box of their own.
+    const hasBox = () => {
+      const nodes = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+      while (nodes.nextNode()) {
+        if (nodes.currentNode.getBoundingClientRect().height) return true;
+      }
+      return false;
+    };
     const empty = () => !document.body.innerText.trim() &&
       !document.body.querySelector('svg,canvas,img,video,iframe,input,button') &&
-      ![...document.body.children].some(el => el.getBoundingClientRect().height) &&
+      !hasBox() &&
       [document.body,document.documentElement].every(el => {
         const css = getComputedStyle(el);
         return css.backgroundImage === 'none' && css.backgroundColor === 'rgba(0, 0, 0, 0)';

@@ -737,5 +737,13 @@ async function reviewTools(page, first, directory) {
   await key('Escape');
   await page.locator('dialog.stage').waitFor({ state: 'detached' });
   assert.equal(await first.locator('.caption').getAttribute('aria-pressed'), 'true');
+  const design = join(directory, 'F0/0.html');
+  await writeFile(design, '<!doctype html><div style="display:contents"><span style="display:block;height:70px;background:green"></span></div>');
+  await first.frameLocator('iframe').locator('div > span').waitFor();
+  await page.waitForTimeout(1400); // The empty preview check retries after 1100 ms.
+  assert.equal(await first.locator('.issue').count(), 0);
+  await writeFile(design, '<!doctype html><body><div></div></body>');
+  await first.locator('.issue').waitFor();
+  assert.match(await first.evaluate(tile => tile.issues[0]), /Possible Empty/);
   console.log('Review tools passed');
 }
