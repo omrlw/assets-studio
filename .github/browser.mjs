@@ -227,6 +227,10 @@ async function exercise(page, first, directory) {
   const preview = page.locator('.tools > #note + #preview');
   assert.equal(await preview.innerText(), '');
   assert.equal(await preview.getAttribute('aria-label'), 'Focus');
+  for (const [shortcut, id] of [['s', 'select'], ['h', 'hand'], ['n', 'note'], ['v', 'cursor']]) {
+    await key(shortcut);
+    assert.equal(await page.locator('.tools button[aria-pressed=true]:visible').getAttribute('id'), id);
+  }
   const swatch = value => page.locator('input[name=background][value=' + value + ']');
   const color = value => swatch(value).evaluate(el => getComputedStyle(el, '::before').backgroundColor);
   const dark = await color('dark');
@@ -603,10 +607,12 @@ async function exercise(page, first, directory) {
   await first.locator('.caption').click();
   await click('#fit');
   assert.notEqual(await page.locator('#zoom-reset').innerText(), zoom);
-  for (const w of [1920, 1620, 1440, 1360, 1230, 1024, 768, 560, 390, 320]) {
+  for (const w of [1920, 1620, 1440, 1360, 1341, 1280, 1024, 768, 560, 390, 320]) {
     await page.setViewportSize({ width: w, height: 780 });
+    const toolbar = await page.locator('.tools').boundingBox();
+    if (w >= 1280) assert(Math.abs(toolbar.x + toolbar.width / 2 - w / 2) < 1, 'Toolbar off center at ' + w);
     const overlap = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('header > div:not([popover])')].map(el => el.getBoundingClientRect());
+      const boxes = [...document.querySelectorAll('#sidebar:not([hidden]), header > div:not([popover])')].map(el => el.getBoundingClientRect());
       return boxes.some(
         (b, i) =>
           b.right > innerWidth + 1 ||

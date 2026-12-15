@@ -986,7 +986,7 @@ function updateSelection(next, current) {
   if (comparison && gallery.classList.contains('overlay')) {
     for (const tile of comparison.items) tile.classList.toggle('above', tile === selected);
   }
-  $('#selection span').textContent = count > 1 ? count + ' selected' : (selected?.asset.name ?? '');
+  $('#selection span').textContent = count > 1 ? count + ' files' : (selected?.asset.name ?? '');
   selection.title = count
     ? 'Copy path' +
       (count > 1 ? 's' : '') +
@@ -1357,7 +1357,6 @@ function layout() {
   const grouped = !free;
   if (layoutButton.ariaPressed !== String(grouped)) {
     layoutButton.ariaPressed = grouped;
-    layoutButton.querySelector('span').textContent = grouped ? 'Grouped' : 'Free';
     layoutButton.title = grouped ? 'Grouped · Switch to free layout' : 'Free · Group by folder';
     layoutButton.querySelector('use').setAttribute('href', grouped ? '#grid' : '#free-layout');
   }
@@ -2298,7 +2297,6 @@ function updatePreviewButton() {
   const back = galleryView && !comparison;
   const edit = !galleryView && selectionSet.size === 1 && isNote(selected);
   preview.ariaLabel = back ? 'Canvas' : edit ? 'Edit note' : comparison ? 'Open active design in Focus' : 'Focus';
-  preview.querySelector('span').textContent = comparison ? 'Focus' : preview.ariaLabel;
   preview.title = preview.ariaLabel + (back ? ' (Esc)' : ' (F)');
   preview.setAttribute('aria-keyshortcuts', back ? 'Escape F' : 'F');
   preview.querySelector('use').setAttribute('href', back ? '#grid' : edit ? '#note-icon' : '#expand');
