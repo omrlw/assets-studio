@@ -34,6 +34,27 @@ sin aprender a operar el visor.
 - **Performance by design.** Trabajar cuando algo cambia, limitar los documentos activos y liberar lo invisible.
 - **Creative freedom.** Conservar la expresividad de los estándares web dentro de cada archivo.
 - **Prefer subtraction over addition.** Resolver primero la fricción quitando pasos, estados y controles duplicados.
+- **Powerful capabilities, simple interactions.** Copiar al chat debe requerir un clic. Editar el contexto es opcional.
+- **Every visible control must earn its place.** Mostrar solo acciones aplicables a la tarea actual.
+- **Keep complexity inside the design.** Los requisitos particulares de cada diseño pertenecen a su archivo.
+- **Protect the core.** Mantener pequeño el visor y proteger la compatibilidad de los proyectos.
+
+### Política de simplicidad arquitectónica
+
+Antes de ampliar el producto, busca un lugar en la experiencia y la arquitectura
+existentes. Justifica el crecimiento del código y cualquier dependencia, panel o
+concepto nuevo con estas preguntas.
+
+1. ¿Es necesario el cambio?
+2. ¿Se resuelve eliminando algo?
+3. ¿Basta una capacidad nativa del navegador?
+4. ¿Encaja en una función del producto que ya existe?
+5. ¿Necesita una función de código nueva?
+6. ¿Necesita un archivo nuevo?
+7. ¿Necesita guardar otro estado?
+8. ¿Necesita otro botón?
+9. ¿Introduce una segunda fuente de verdad?
+10. ¿El beneficio justifica el mantenimiento permanente?
 
 Una incorporación debe facilitar visualizar, organizar, explorar, seleccionar,
 comparar o comunicar un cambio concreto. Dejar la edición y la conversación
@@ -88,11 +109,13 @@ las herramientas según la tarea.
 
 - **Canvas** permite organizar carpetas, explorar el lienzo y comparar
   variantes. Aquí el cursor selecciona diseños completos.
-- **Grouped** ordena el lienzo por carpeta siguiendo la barra lateral, con
-  encabezado, recuento y filas que se ajustan al espacio. **Free** conserva
+- **Grouped** es la vista inicial. Ordena el lienzo por carpeta siguiendo la barra lateral, con
+  encabezados plegables, recuentos y filas que se ajustan al espacio. **Free** conserva
   la carpeta en la etiqueta de cada diseño de la vista general. Se puede
-  volver a agrupar sin borrar la distribución libre. Arrastrar o pegar desde
-  Grouped activa Free y respeta las posiciones manuales ya guardadas. Cada carpeta conserva su propia cámara y sus tamaños. El explorador sincroniza archivo y selección en ambas direcciones.
+  volver a agrupar sin borrar la distribución libre. Soltar una selección en
+  otra carpeta del lienzo o de la barra lateral mueve los archivos y conserva el modo.
+  Colocar un diseño libremente o pegar activa Free. Cada carpeta conserva su
+  modo, su cámara y sus tamaños. El explorador sincroniza archivo y selección en ambas direcciones.
 - **Ctrl/Cmd+C y Ctrl/Cmd+V** permiten reutilizar una selección en la misma
   pestaña o entre pestañas del mismo proyecto cuando el navegador conserva la referencia local. Cada copia es un archivo independiente. Se mantienen el tamaño
   y la distancia entre componentes. All assets conserva las carpetas de
@@ -132,7 +155,7 @@ archivos independientes que preserven los originales.
 | Diseños o notas | Rutas relativas entre comillas, en el orden seleccionado. |
 | Elemento HTML o SVG | Ruta, selector existente si es fiable y un fragmento breve de texto cuando ayude a distinguirlo. |
 | Región gráfica | Ruta, límites de la región y dimensiones de la vista como referencia. |
-| Sin selección | Botón desactivado. En un lienzo vacío, ofrecer las instrucciones iniciales por separado. |
+| Sin selección | Mantener la ruta actual y deshabilitar las acciones que requieran selección. En un lienzo vacío, ofrecer el prompt inicial y la importación. |
 
 Al seleccionar el título de una landing, el usuario podría pegar esta
 referencia en el chat.
@@ -149,7 +172,7 @@ Evitar volcar el HTML completo, el árbol DOM, los estilos o el historial.
 Si la selección es ambigua, conservar el contexto visible útil y omitir
 cualquier selector que pueda apuntar al elemento equivocado.
 
-La copia compacta es inmediata. Context Preview permite revisar el texto,
+La copia compacta es inmediata. **Edit prompt** permite revisar el texto,
 elegir respuestas de las notas y añadir geometría. Conservar la instrucción al
 cambiar el detalle. Cada acción y selección tiene su propio borrador.
 Copy visual reference ofrece una imagen solo cuando el usuario la solicita.
@@ -191,6 +214,7 @@ instrucciones adicionales al agente.
   Evitar trabajo continuo en reposo.
 - Priorizar el diseño activo y limitar los documentos interactivos por tamaño
   visible y complejidad. Reutilizar miniaturas y aplazar trabajo al navegar.
+  Si el diseño ocupa apenas unos píxeles, reutilizar una captura o mostrar su silueta.
   Cuando haga falta JavaScript, capturar el resultado ejecutado en un
   entorno aislado y liberar el documento. Validar dimensiones y transparencia
   respetando los diseños monocromáticos. En Focus, suspender las demás previsualizaciones.

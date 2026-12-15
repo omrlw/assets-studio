@@ -27,6 +27,7 @@ export function readPreference(key) {
 }
 
 export function writePreference(key, value, previous = key) {
+  if (value instanceof Map) value = value.size ? [...value] : null;
   const json = value == null ? null : JSON.stringify(value);
   if (localStorage.getItem(key) !== json) {
     if (json === null) localStorage.removeItem(key);
@@ -35,23 +36,23 @@ export function writePreference(key, value, previous = key) {
   if (previous !== key) localStorage.removeItem(previous);
 }
 
-export function readWorkspace(id, folders, read) {
-  const settings = read('studio:' + id) || {};
-  const marks = (read('marks:' + id) || []).map(([file, { track, ...flags }]) => [file, flags]);
+export function readWorkspace(id, folders) {
+  const settings = readPreference('studio:' + id) || {};
+  const marks = (readPreference('marks:' + id) || []).map(([file, { track, ...flags }]) => [file, flags]);
   const scopes = [];
   for (const folder of ['', ...folders]) {
     const item = { folder };
     for (const kind of kinds) {
-      const value = read(kind + ':' + id + '/' + folder);
+      const value = readPreference(kind + ':' + id + '/' + folder);
       if (value) item[kind] = value;
     }
     if (Object.keys(item).length > 1) scopes.push(item);
   }
-  const sizes = (read('sizes:' + id) || []).map(([key,value]) => {
+  const sizes = (readPreference('sizes:' + id) || []).map(([key,value]) => {
     const [file,folder] = key.split('\0');
     return { file, folder, value };
   });
-  return { format: 'Open Canvas', version: 1, settings, marks, sizes, folders: read('folders:' + id) || [], scopes };
+  return { format: 'Open Canvas', version: 1, settings, marks, sizes, folders: readPreference('folders:' + id) || [], scopes };
 }
 
 export function validateWorkspace(data, files, folders) {
@@ -76,7 +77,8 @@ export function validateWorkspace(data, files, folders) {
   check(object(s) && Array.isArray(s.expanded) && [s.pins,s.stopped,s.hidden].every(boolean));
   check(['cursor','select','hand','note'].includes(s.tool) && ['light','dark','transparent'].includes(s.background));
   check(['Grid','Side by side','Switch','Before / After','Slider','Opacity','Difference'].includes(s.comparison));
-  const settings = { folder: folder(s.folder) ? s.folder : '', expanded: s.expanded.filter(folder),
+  check(s.collapsed === undefined || Array.isArray(s.collapsed));
+  const settings = { collapsed: (s.collapsed ?? []).filter(folder), folder: folder(s.folder) ? s.folder : '', expanded: s.expanded.filter(folder),
     pins: s.pins, stopped: s.stopped, hidden: s.hidden, tool: s.tool, background: s.background, comparison: s.comparison };
   const marks = pairs(data.marks, file, flags => mark(flags) && !('track' in flags));
   check(Array.isArray(data.sizes) && Array.isArray(data.scopes));
@@ -99,25 +101,30 @@ export function validateWorkspace(data, files, folders) {
   return { workspace, skipped: [...skipped] };
 }
 
-export function preferenceChanges(id, data, folders, read, merge) {
+export function preferenceChanges(id, data, folders, merge) {
   const changes = new Map();
   function put(key, value) {
     const json = value == null ? null : JSON.stringify(value);
     if (localStorage.getItem(key) !== json) changes.set(key, json);
   }
   function combine(key, rows) {
-    const values = new Map(merge ? read(key) : []);
+    const values = new Map(merge ? readPreference(key) : []);
     for (const [path,value] of rows ?? []) values.set(path,value);
     put(key, values.size ? [...values] : null);
   }
   const studio = 'studio:' + id;
   const settings = { ...data.settings };
-  const expanded = read(studio)?.expanded;
-  if (merge && Array.isArray(expanded)) settings.expanded = [...new Set([...expanded.filter(path), ...settings.expanded])];
+  if (merge) {
+    const current = readPreference(studio);
+    for (const key of ['expanded', 'collapsed']) {
+      const previous = current?.[key];
+      if (Array.isArray(previous)) settings[key] = [...new Set([...previous.filter(path), ...settings[key]])];
+    }
+  }
   put(studio, settings);
   const marks = 'marks:' + id;
   const flags = new Map(data.marks);
-  for (const [file,previous] of read(marks) ?? []) {
+  for (const [file,previous] of readPreference(marks) ?? []) {
     const keep = merge ? previous : previous.track ? { track: true } : {};
     if (Object.keys(keep).length) flags.set(file, { ...keep, ...flags.get(file) });
   }

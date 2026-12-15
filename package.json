@@ -49,8 +49,7 @@
     "preview.js",
     "inspect.js",
     "annotations.js",
-    "geometry.js",
-    "extract.js"
+    "geometry.js"
   ],
   "scripts": {
     "test": "node --test .github/test.js",

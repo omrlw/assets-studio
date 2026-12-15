@@ -51,23 +51,16 @@ export function instructions(notes, detailed = false, reply = 0) {
     const messages = body.split(/\r?\n### Reply\r?\n/);
     const content = (reply === 0 ? messages[0] : reply === 1 ? messages.at(-1) : body).trim() || body.trim();
     for (const link of links.length ? links : [{ file: path }]) {
-      if (!groups.has(link.file)) groups.set(link.file, []);
+      if (!groups.has(link.file)) groups.set(link.file, new Set());
       const target = link.region ? describe(link) : [link.target, (detailed || !link.target || link.target.includes(':nth-')) && link.text,
         detailed && link.viewport && 'Viewport: ' + link.viewport, detailed && link.bounds && 'Bounds: ' + link.bounds].filter(Boolean).join(' · ');
       const label = (missing || link.missing ? '[Verify reference] ' : '') +
         (link.version ? 'Local version ' + link.version + ' (use Variant for project access) · ' : '') + target;
-      const task = (label ? label + ' — ' : '') + content;
-      const tasks = groups.get(link.file);
-      if (!tasks.includes(task)) tasks.push(task);
+      groups.get(link.file).add((label ? label + ' — ' : '') + content);
     }
   }
-  return [...groups]
-    .map(
-      ([name, tasks]) =>
-        'In ' +
-        JSON.stringify(name) +
-        '\n' +
-        tasks.map((task, i) => (tasks.length === 1 ? 'Task: ' : i + 1 + '. ') + task).join('\n')
-    )
-    .join('\n\n');
+  return [...groups].map(([name, tasks]) => {
+    const lines = [...tasks].map((task, i) => (tasks.size === 1 ? 'Task: ' : i + 1 + '. ') + task);
+    return 'In ' + JSON.stringify(name) + '\n' + lines.join('\n');
+  }).join('\n\n');
 }

@@ -13,13 +13,26 @@ function base64(blob) {
     reader.readAsDataURL(blob);
   });
 }
-export async function bitmapPart(blob, name) {
+async function bitmapPart(blob, name) {
   if (blob.size > 24 * 1024 * 1024) throw Error('Image exceeds 24 MiB');
   const image = await createImageBitmap(blob);
   const { width: w, height: h } = image;
   image.close();
   return { name, w, h, data: await base64(blob), bitmap: true, blob };
 }
+export async function importFile(file) {
+  if (file.size > 24 * 1024 * 1024) throw Error('File exceeds 24 MiB');
+  if (/\.(png|jpe?g|webp)$/i.test(file.name)) return bitmapPart(file, file.name);
+  if (!/\.(svg|html|md|txt)$/i.test(file.name)) throw Error('Unsupported file · ' + file.name);
+  return validateMarkup(file.name.replace(/(?:\.note)?\.(?:txt|md)$/i, '.note.md'), await file.text());
+}
+
+export function writeImage(blob, text) {
+  const payload = { 'image/png': blob };
+  if (text !== undefined) payload['text/plain'] = new Blob([text], { type: 'text/plain' });
+  return navigator.clipboard.write([new ClipboardItem(payload)]);
+}
+
 export async function capture(tile, rect, signal) {
   const asset = tile.asset;
   const [w, h] = artSize(tile);
@@ -58,7 +71,8 @@ export async function capture(tile, rect, signal) {
 }
 async function snapshotPart(tile, rect) {
   const png = await capture(tile, rect);
-  const area = rect || { width:artSize(tile)[0], height:artSize(tile)[1] };
+  const [width, height] = artSize(tile);
+  const area = rect || { width, height };
   return { ...(await bitmapPart(png, 'Selection.png')), w: area.width, h: area.height };
 }
 export async function extractParts(tile, selection, staticOnly = false) {
@@ -106,9 +120,8 @@ export function validateMarkup(name, data) {
   return { name, data };
 }
 export const artSize = t => {
-  const frame = t.art.querySelector('iframe');
-  if (frame) return [frame.clientWidth,frame.clientHeight];
   const child = t.art.firstElementChild;
+  if (child?.contentWindow) return [child.clientWidth, child.clientHeight];
   if (t.art.clientWidth && (child?.localName === 'img' || child?.comparisonStill)) return [t.art.clientWidth,t.art.clientHeight];
   return [Math.round(t.w / t.scale),Math.round(t.h / t.scale)];
 };
@@ -160,9 +173,7 @@ export function visualDialog(tiles, rects, links, prompt, copy, save, done) {
   const write = async combined => {
     if (!current()) { status.textContent = 'Design changed. Reopen this reference.'; return; }
     try {
-      const payload = { 'image/png': blob };
-      if (combined) payload['text/plain'] = new Blob([text.value], { type:'text/plain' });
-      await navigator.clipboard.write([new ClipboardItem(payload)]);
+      await writeImage(blob, combined ? text.value : undefined);
       box.close();
       done();
     } catch { status.textContent = 'Clipboard unavailable. Save PNG or copy text separately.'; }

@@ -124,7 +124,9 @@ try {
       await page.waitForTimeout(350);
       if (process.argv.includes('--lod')) {
         const initial = await page.locator('iframe').count();
-        await page.keyboard.press('Shift+1');
+        await page.keyboard.press('Control+a');
+        await page.keyboard.press('Shift+2');
+        await page.keyboard.press('Escape');
         await page.waitForTimeout(480);
         const fit = await page.locator('iframe').count();
         await page.keyboard.press('s');
@@ -133,7 +135,15 @@ try {
         const thumbnails = await page.locator('.art canvas').count();
         console.log({count,ready,initial,fit,select,thumbnails});
         assert(fit <= 7 && select <= 7);
-        assert(thumbnails > 0);
+        if (count === 1000) {
+          const before = await page.locator('.capture-frame').count();
+          assert.equal(before, 0);
+          await page.waitForTimeout(400);
+          assert.equal(await page.locator('.art canvas').count(), thumbnails);
+          await first.locator('.caption').evaluate(el => el.click());
+          await page.keyboard.press('Shift+2');
+          await first.frameLocator('iframe').getByText('Hello').waitFor();
+        } else if (count === 100) assert(thumbnails > 0);
       } else if (process.argv.includes('--bench')) {
         const before = await cpu();
         await page.waitForTimeout(1000);
@@ -224,28 +234,78 @@ async function exercise(page, first, directory) {
   const file = path => page.locator('.tile[title="' + path + '"]');
   const next = file('F0/5.svg');
   console.log('Toolbar and canvas backgrounds');
-  for (const id of ['copy-ai', 'copy', 'formats', 'download']) {
-    assert(await page.locator('#' + id).isVisible());
-    assert(await page.locator('#' + id).isDisabled());
-  }
-  const preview = page.locator('.tools > #note + #preview');
-  assert.equal(await preview.innerText(), '');
+  const preview = page.locator('#preview');
+  assert.equal(await page.locator('#selection span').textContent(), 'assets/');
+  for (const id of ['copy-ai', 'copy', 'download', 'preview']) assert(await page.locator('#' + id).isDisabled());
+  const tools = page.locator('.tools');
+  const beforeSelection = await tools.boundingBox();
+  await first.locator('.caption').click();
+  assert.deepEqual(await tools.boundingBox(), beforeSelection);
   assert.equal(await preview.getAttribute('aria-label'), 'Focus');
+  await click('#copy-ai');
+  assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r', '').trim(), 'In "assets/F0/0.html"\n\nTask:');
+  await click('#ai-tools');
+  await menu('Edit prompt');
+  await page.locator('.workspace[open] textarea').waitFor();
+  await key('Escape');
+  await key('Shift+F10');
+  assert(await page.getByRole('menuitem', { name: 'Copy to AI' }).isVisible());
+  await key('Escape');
+  await key('Escape');
   for (const [shortcut, id] of [['s', 'select'], ['h', 'hand'], ['n', 'note'], ['v', 'cursor']]) {
     await key(shortcut);
-    assert.equal(await page.locator('.tools button[aria-pressed=true]:visible').getAttribute('id'), id);
+    assert.equal(await page.locator('.tools button[aria-keyshortcuts][aria-pressed=true]:visible').getAttribute('id'), id);
   }
+  const viewport = page.locator('#viewport');
+  const focusRing = () => viewport.evaluate(el => getComputedStyle(el).outlineStyle);
+  assert.equal(await focusRing(), 'none');
+  await key('Shift+Tab');
+  await key('Tab');
+  assert.equal(await focusRing(), 'solid');
+  await viewport.click({ position: { x: 260, y: 6 } });
+  assert.equal(await focusRing(), 'none');
+
+  console.log('Layout changes preserve the camera');
+  const layout = page.locator('#layout');
+  assert.equal(await layout.getAttribute('aria-pressed'), 'true');
+  await click('#zoom-out');
+  const view = () => page.locator('#gallery').evaluate(el => [
+    el.style.transform, el.offsetLeft - el.closest('#viewport').scrollLeft,
+    el.offsetTop - el.closest('#viewport').scrollTop
+  ]);
+  const beforeLayout = await view();
+  for (const grouped of ['false', 'true']) {
+    await click('#layout');
+    assert.equal(await layout.getAttribute('aria-pressed'), grouped);
+    assert(await layout.evaluate(el => getComputedStyle(el).color === getComputedStyle(document.querySelector('#playback')).color));
+    assert.deepEqual(await view(), beforeLayout);
+  }
+  await click('#zoom-reset');
   const swatch = value => page.locator('input[name=background][value=' + value + ']');
-  const color = value => swatch(value).evaluate(el => getComputedStyle(el, '::before').backgroundColor);
+  const color = value => swatch(value).evaluate(el => getComputedStyle(el).backgroundColor);
   const dark = await color('dark');
   assert.notEqual(dark, await color('light'));
+  await click('#background');
   await swatch('dark').check();
   assert.equal(dark, await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
-  assert.match(await swatch('transparent').evaluate(el => getComputedStyle(el, '::before').backgroundImage), /gradient/);
+  assert.match(await swatch('transparent').evaluate(el => getComputedStyle(el).backgroundImage), /gradient/);
+  await click('#background');
   await swatch('light').check();
+  console.log('Move between folders without switching to Free');
+  for (const [path, target] of [
+    ['F1', page.locator('.section-heading').filter({ hasText: 'F1' })],
+    ['F2', page.locator('[data-folder="F2"]')]
+  ]) {
+    await first.locator('.caption').dragTo(target);
+    await file(path + '/0.html').waitFor({ state: 'attached' });
+    assert.equal(await layout.getAttribute('aria-pressed'), 'true');
+    assert.equal(await readFile(join(directory, path, '0.html'), 'utf8'), html);
+    await key('Control+z');
+    await first.waitFor();
+  }
   console.log('Explorer');
   await folder('F0');
-  await count('.tree-file', 4);
+  await count('.tree-file[title^="F0/"]', 4);
   await click('.tree-file[title="F0/0.html"]');
   await key('s');
   await first.frameLocator('iframe').getByText('Hello').waitFor();
@@ -293,6 +353,7 @@ async function exercise(page, first, directory) {
   await next.locator('.caption').click({ modifiers: ['Control'] });
   await key('c');
   await count('.variant', 2);
+  await count('.variant .caption[aria-pressed=true]', 1);
   await count('iframe', 2);
   assert.equal(await preview.locator('use').getAttribute('href'), '#expand');
   await click('#cursor');
@@ -300,7 +361,7 @@ async function exercise(page, first, directory) {
   await first.locator('.caption[aria-pressed=true]').waitFor();
   await page.selectOption('#comparison', 'Switch');
   await count('iframe', 1);
-  await click('#next');
+  await click('#flip');
   await key('Escape');
   await count('.variant', 0);
   await first.locator('.caption').click();
@@ -442,6 +503,8 @@ async function exercise(page, first, directory) {
   await folder('F3/Nested');
   console.log('Empty folder and starter prompt');
   await page.locator('#brief').waitFor();
+  assert(await tools.isVisible());
+  assert.equal(await page.locator('#selection span').textContent(), 'assets/F3/Nested/');
   assert.equal(await page.locator('#destination').textContent(), 'assets/F3/Nested/');
   await click('#learn');
   await click('#copy-example');
@@ -487,7 +550,9 @@ async function exercise(page, first, directory) {
     }
   ]);
   await count('.tile:not([hidden])', 4);
-  await key('Shift+1');
+  await key('Control+a');
+  await key('Shift+2');
+  await key('Escape');
   await page
     .waitForFunction(() => [...document.querySelectorAll('.tile:not([hidden])')].every(t => t.natural))
     .catch(async error => {
@@ -518,11 +583,10 @@ async function exercise(page, first, directory) {
   await check();
   console.log('Cursor and inspection in Focus');
   await click('.tree-file[title="F3/Nested/Button.html"]');
-  const tools = page.locator('.tools');
-  const beforeFocus = await tools.boundingBox();
   await preview.click();
-  assert.deepEqual(await tools.boundingBox(), beforeFocus);
-  assert((await page.locator('#devices').boundingBox()).x > beforeFocus.x + beforeFocus.width);
+  assert(await page.locator('#devices').isVisible());
+  assert(await layout.isHidden());
+  assert(await page.locator('#select').isVisible());
   assert.equal(await preview.getAttribute('aria-label'), 'Canvas');
   assert.equal(await preview.locator('use').getAttribute('href'), '#grid');
   const buttonTile = file('F3/Nested/Button.html');
@@ -619,14 +683,14 @@ async function exercise(page, first, directory) {
   assert.equal(await page.locator('#zoom-reset').innerText(), zoom);
   await key('v');
   await first.locator('.caption').click();
-  await click('#fit');
+  await key('Shift+2');
   assert.notEqual(await page.locator('#zoom-reset').innerText(), zoom);
   for (const w of [1920, 1620, 1440, 1360, 1341, 1280, 1024, 768, 560, 390, 320]) {
     await page.setViewportSize({ width: w, height: 780 });
-    const toolbar = await page.locator('.tools').boundingBox();
+    const toolbar = await tools.boundingBox();
     if (w >= 1280) assert(Math.abs(toolbar.x + toolbar.width / 2 - w / 2) < 1, 'Toolbar off center at ' + w);
     const overlap = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('#sidebar:not([hidden]), header > div:not([popover])')].map(el => el.getBoundingClientRect());
+      const boxes = [...document.querySelectorAll('#sidebar:not([hidden]), header .panel:not([popover])')].map(el => el.getBoundingClientRect());
       return boxes.some(
         (b, i) =>
           b.right > innerWidth + 1 ||
@@ -640,20 +704,29 @@ async function exercise(page, first, directory) {
 
 async function reviewTools(page, first, directory) {
   const key = k => page.keyboard.press(k);
-  const action = async name => {
-    await key('Control+k');
-    await page.locator('.workspace[open] input[type=search]').fill(name);
-    await key('Enter');
+  const command = name => page.getByRole('menuitem', { name, exact: true }).click();
+  const ai = async name => {
+    await page.locator('#ai-tools').click();
+    await command(name);
+  };
+  const review = async name => {
+    await first.locator('.caption').click({ button: 'right' });
+    await command('Review');
+    await command(name);
+  };
+  const workspace = async name => {
+    await page.locator('#viewport').click({ button: 'right', position: { x: 260, y: 6 } });
+    await command(name);
   };
   const click = name => page.locator('dialog[open]').getByRole('button', { name, exact: true }).click();
   await first.locator('.caption').click();
   await key('s');
   await first.locator('.art').click({ position: { x: 18, y: 14 } });
   await page.locator('#outline').waitFor();
-  await action('Design properties');
+  await ai('Design properties');
   await page.locator('.property').first().waitFor();
   await key('Escape');
-  await action('Preview AI prompt');
+  await ai('Edit prompt');
   const prompt = page.locator('.workspace[open] textarea');
   await prompt.fill((await prompt.inputValue()) + 'Conserva este texto.\nIncluye ñ.');
   await page.locator('.workspace[open] select').selectOption('Detailed');
@@ -664,75 +737,75 @@ async function reviewTools(page, first, directory) {
   await page.locator('.workspace[open] select').selectOption('Detailed');
   assert.match(await page.locator('.workspace[open] textarea').inputValue(), /Bounds:/);
   await key('Escape');
-  await action('Copy as reference');
+  await ai('Copy as reference');
   assert.match(await prompt.inputValue(), /Target: h1/);
   await prompt.fill((await prompt.inputValue()) + 'Solo el título');
   await key('Escape');
   await key('v');
-  await action('Copy as reference');
+  await ai('Copy as reference');
   assert.doesNotMatch(await prompt.inputValue(), /Solo el título/);
   await prompt.fill((await prompt.inputValue()) + 'Solo A');
   await key('Escape');
   await page.locator('.tile[title="F0/5.svg"] .caption').click();
-  await action('Copy as reference');
+  await ai('Copy as reference');
   assert.match(await prompt.inputValue(), /assets\/F0\/5.svg/);
   assert.doesNotMatch(await prompt.inputValue(), /Solo A/);
   await key('Escape');
   await first.locator('.caption').click();
-  await action('Copy as reference');
+  await ai('Copy as reference');
   assert.match(await prompt.inputValue(), /Solo A/);
   await key('Escape');
-  await action('Create variation');
+  await ai('Create variation');
   assert.doesNotMatch(await prompt.inputValue(), /Solo A/);
   await prompt.fill((await prompt.inputValue()) + 'Mi variante');
   await page.locator('.workspace input[type=number]').fill('3');
   await page.locator('.workspace[open] select').selectOption('assets/F2/');
   assert.match(await prompt.inputValue(), /3 independent variations[\s\S]+assets\/F2\/[\s\S]+Mi variante/);
   await key('Escape');
-  await action('Copy visual reference');
+  await ai('Copy visual reference');
   await page.locator('.workspace img').waitFor();
   await click('Image + text');
   await page.locator('.workspace').waitFor({state:'detached'});
   const types = await page.evaluate(async () => (await navigator.clipboard.read())[0].types);
   assert(types.includes('image/png') && types.includes('text/plain'));
-  await action('Toggle favorite');
+  await review('Favorite');
   assert.match(await first.locator('.caption').getAttribute('data-marks'), /favorite/);
   const download = page.waitForEvent('download');
-  await action('Export workspace');
+  await workspace('Export workspace');
   const file = await download;
   const config = JSON.parse(await readFile(await file.path(), 'utf8'));
   assert.equal(config.version,1);
   assert(config.marks.some(([path,flags]) => path === 'F0/0.html' && flags.favorite));
-  await action('Toggle favorite');
+  await review('Remove favorite');
   const picker = page.waitForEvent('filechooser');
-  await action('Import workspace');
+  await workspace('Import workspace');
   await (await picker).setFiles(await file.path());
   await click('Replace');
   await page.waitForFunction(() => document.querySelector('.tile[title="F0/0.html"]').flags.favorite);
   await key('Control+z');
   await page.waitForFunction(() => !document.querySelector('.tile[title="F0/0.html"]').flags.favorite);
   await first.locator('.caption').click();
-  await action('Version history');
+  await review('Version history');
   page.once('dialog', dialog => dialog.accept('First'));
   await click('Save version');
   await page.locator('dialog strong').getByText('First').waitFor();
   await key('Escape');
   await writeFile(join(directory, 'F0/0.html'), html.replace('Hello','Changed') + '<script>throw Error("Issue check")</script>');
   await first.locator('.issue').waitFor();
-  await action('Version history');
+  await review('Version history');
   await click('Compare');
   await page.selectOption('#comparison', 'Difference');
   await page.locator('.variant iframe').first().waitFor();
   assert.equal(await page.locator('.variant iframe').count(), 2);
   await page.selectOption('#comparison', 'Slider');
   await page.locator('#blend').waitFor();
-  await page.locator('#freeze-pair').click();
+  await page.locator('#playback').click();
   await page.waitForFunction(() => document.querySelectorAll('.variant canvas').length === 2);
-  await page.locator('#freeze-pair').click();
+  await page.locator('#playback').click();
   await page.waitForFunction(() => document.querySelectorAll('.variant iframe').length === 2);
   await key('Escape');
   await page.locator('.variant').waitFor({ state: 'detached' });
-  await action('Presentation mode');
+  await review('Present selection');
   await page.locator('dialog.stage iframe').waitFor();
   await key('Escape');
   await page.locator('dialog.stage').waitFor({ state: 'detached' });

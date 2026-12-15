@@ -1,5 +1,11 @@
 # Open Canvas validation
 
+## Working tree · Small previews and narrow windows
+
+In headless Chromium at 1360 × 880, a temporary project held 500 HTML cards with a script counter and 500 SVGs across five folders. During ten seconds at minimum detail, a sampled card measured about 5.2 CSS pixels wide. One run before the change recorded 99 script executions and 102 mounted canvas thumbnails at the end. The same check after the change recorded zero of each. The initial gallery had already run visible cards. This measures additional preview work at that scale only.
+
+At 420 × 760 with no selection, the same three weather examples went from 15 visible header controls to 9 and from 644 to 704 pixels of gallery height.
+
 ## 2.4.1 · Desktop controls and large collections
 
 Windows x64, Node 26.13.1, 2026-12-15. All 15 Node tests, the Chromium main and review workflows and all 49 cold previews passed on the final run. Checks cover disabled actions before selection, Notes inside the sidebar, submenu navigation, the position of Focus controls and a standalone project. An intermediate run timed out on SVG inspection after undo. Two repeats and the final run passed.
@@ -21,7 +27,7 @@ Time to the first HTML heading in Chromium, in milliseconds, across three local 
 | 500 | 708 | 560 | 548 | 560 |
 | 1,000 | 312 | 329 | 377 | 329 |
 
-The 300 ms target is still open. Each sample had four initial frames and at most four after Fit All, including temporary captures. This does not time all thumbnails. A smaller second batch was discarded after interleaved measurements varied from 347 to 1,061 ms for 1,000 files versus 310 to 1,524 ms on the baseline. These measurements do not establish a general speedup.
+The 300 ms target is still open. Each sample had four initial frames and at most four after zooming out, including temporary captures. This does not time all thumbnails. A smaller second batch was discarded after interleaved measurements varied from 347 to 1,061 ms for 1,000 files versus 310 to 1,524 ms on the baseline. These measurements do not establish a general speedup.
 
 [Reproduce the tests](docs/development.md)
 
@@ -29,7 +35,7 @@ The 300 ms target is still open. Each sample had four initial frames and at most
 
 ## Desktop and first-use checks
 
-Windows x64, Node 26.13.1, 2026-12-15. All 15 Node tests, the Chromium main and review workflows and 49 cold preview checks passed. The main workflow now checks the empty folder, prompt editing, the destination in the clipboard, clearing search, the file chooser and Fit all. The toolbar check uses an active selection at widths from 320 to 1920 pixels. An earlier run timed out waiting for an SVG after undo. The final runs passed with the original sidebar width.
+Windows x64, Node 26.13.1, 2026-12-15. All 15 Node tests, the Chromium main and review workflows and 49 cold preview checks passed. The main workflow now checks the empty folder, prompt editing, the destination in the clipboard, clearing search and the file chooser. The toolbar check uses an active selection at widths from 320 to 1920 pixels. An earlier run timed out waiting for an SVG after undo. The final runs passed with the original sidebar width.
 
 The Windows installer smoke test verified 30 files and the packaged server lifecycle. The installer, first launch, recent folders and active project layouts were rendered offscreen. A separate local harness ran the launcher logic with a temporary project, checked the HTTP response, pressed Stop and checked the recent entry. The account installation, interactive folder picker and drag from Explorer were not exercised.
 
@@ -41,9 +47,9 @@ Two consecutive three-run server samples used the 27-file benchmark. The origina
 
 Windows x64, Node 26.13.1, 2026-12-14. A clean temporary copy passed 15 Node tests, Chromium main and review workflows, all 49 cold thumbnail checks and the 29-file Windows installer smoke check. Reference drafts were checked across files, element selections and detail changes.
 
-With 500 root SVGs, adding one file previously removed 500 explorer rows and inserted 501. A MutationObserver on the explorer now recorded one insertion and zero removals. Fit All used 501 images and zero preview frames in both runs.
+With 500 root SVGs, adding one file previously removed 500 explorer rows and inserted 501. A MutationObserver on the explorer now recorded one insertion and zero removals. The zoomed-out view used 501 images and zero preview frames in both runs.
 
-Three interleaved Chromium runs per build measured time to the first HTML heading with 100, 500 and 1,000 files. Medians went from 179, 240 and 425 ms to 176, 247 and 300 ms respectively. The 1,000-file samples varied widely (163–435 ms before, 190–416 ms after). No consistent startup improvement was established. Each final sample started with four preview frames and had at most two at Fit All and zero at Select. These counts do not measure thumbnail completion or GPU use.
+Three interleaved Chromium runs per build measured time to the first HTML heading with 100, 500 and 1,000 files. Medians went from 179, 240 and 425 ms to 176, 247 and 300 ms respectively. The 1,000-file samples varied widely (163–435 ms before, 190–416 ms after). No consistent startup improvement was established. Each final sample started with four preview frames and had at most two when zoomed out and zero at Select. These counts do not measure thumbnail completion or GPU use.
 
 Three server runs with 27 files had medians of 60 ms to start, 78 ms to index from launch, 31 ms from save to updated bytes and 64.2 MiB RSS. All three 1.5 s idle CPU samples rounded to zero. These measurements exclude browser and design execution costs.
 
@@ -55,7 +61,7 @@ The `--cold` run checked the center pixel of 49 synthetic thumbnails before inte
 
 The `--lod` sample measured navigation to the first HTML heading. The other columns count live preview frames, including transient captures, at each sample.
 
-| Files | First heading (ms) | Initial | Fit All | Select |
+| Files | First heading (ms) | Initial | Zoomed out | Select |
 | ---: | ---: | ---: | ---: | ---: |
 | 100 | 370 | 4 | 0 | 0 |
 | 500 | 482 | 4 | 0 | 0 |
@@ -69,9 +75,9 @@ The unsigned Windows installer embedded the same ZIP as the portable release. Th
 
 Windows x64, Node 26.13.1, 2026-12-14. Tests used temporary projects. The 11 Node checks include stale restore rejection, backup recovery, independent variants and snapshot isolation. Chromium exercised the main workflow and the new review tools, including a deliberately thrown design error, detailed prompts, saved comparisons, pause and presentation exit.
 
-The final standalone `--lod` run at 1360 × 880 measured navigation to the first HTML heading. The initial, Fit All and Select columns count preview iframes at sample time, including transient capture frames. These are not timings for all thumbnails to finish.
+The final standalone `--lod` run at 1360 × 880 measured navigation to the first HTML heading. The initial, Zoomed out and Select columns count preview iframes at sample time, including transient capture frames. These are not timings for all thumbnails to finish.
 
-| Files | First heading (ms) | Initial | Fit All | Select |
+| Files | First heading (ms) | Initial | Zoomed out | Select |
 | ---: | ---: | ---: | ---: | ---: |
 | 100 | 320 | 4 | 0 | 0 |
 | 500 | 532 | 4 | 4 | 0 |

@@ -6,13 +6,12 @@ const $ = selector => document.querySelector(selector);
 const editor = $('#note-editor');
 const markdown = $('#markdown');
 // Show a small, inert Markdown preview. Source stays untouched in the editor.
-export function renderNote(art, asset) {
+export function renderNote(art, { body, partial }) {
   const paper = document.createElement('article');
   paper.title = 'Double-click to edit Markdown';
   art.replaceChildren(paper);
   try {
-    const text = asset.excerpt || '';
-    const lines = readNote(text).body.slice(0, 8192).split(/\r?\n/, 150);
+    const lines = body.slice(0, 8192).split(/\r?\n/, 150);
     for (const line of lines) {
       const heading = /^#{1,6} /.test(line);
       const el = document.createElement(heading ? 'h3' : line.startsWith('> ') ? 'blockquote' : 'div');
@@ -29,7 +28,7 @@ export function renderNote(art, asset) {
       }
       paper.append(el);
     }
-    if (lines.length === 150 || asset.partial || text.length > 8192) paper.append('…');
+    if (lines.length === 150 || partial || body.length > 8192) paper.append('…');
   } catch {
     paper.textContent = 'Could not load note';
   }
@@ -38,6 +37,7 @@ export function renderNote(art, asset) {
 let draft;
 const noteDrafts = new Map();
 const noteName = $('#note-name');
+const noteFile = $('#note-file');
 const noteError = editor.querySelector('[role=alert]');
 const saveNoteButton = $('#save-note');
 export function editNote({ asset, to, links, event, library, source, committed }) {
@@ -45,6 +45,7 @@ export function editNote({ asset, to, links, event, library, source, committed }
   current.key = asset?.path || draftKey('note', links, [to]);
   const saved = noteDrafts.get(current.key);
   $('#note-heading').textContent = asset ? 'Edit note' : 'New note';
+  noteFile.open = !!saved?.name;
   noteName.hidden = !!asset;
   $('#resolve').hidden = $('#reply').hidden = !asset;
   $('#resolve').disabled = $('#reply').disabled = !!asset;
@@ -56,7 +57,7 @@ export function editNote({ asset, to, links, event, library, source, committed }
     $('#note-target').textContent = current.links.map(l => l.file + ' ' + describe(l)).join(' · ');
     $('#resolve').textContent = current.resolved ? 'Reopen' : 'Resolve';
   };
-  $('#note-path').textContent = 'Markdown · ' + library + (asset ? asset.path : (to ? to + '/' : '') + '*.note.md');
+  $('#note-path').textContent = library + (asset ? asset.path : (to ? to + '/' : '') + '*.note.md');
   editor.style.cssText = '';
   describeTarget();
   editor.showModal();
@@ -95,6 +96,12 @@ export function editNote({ asset, to, links, event, library, source, committed }
       });
   } else markdown.focus();
 }
+// Revealing a filename or a long target must keep Save within reach.
+new ResizeObserver(() => {
+  if (!editor.open || !editor.style.top) return;
+  const top = Math.max(6, innerHeight - editor.offsetHeight - 8);
+  if (editor.offsetTop > top) editor.style.top = top + 'px';
+}).observe(editor);
 $('#reply').onclick = () => {
   markdown.value += '\n\n### Reply\n';
   markdown.focus();
@@ -137,7 +144,10 @@ editor.querySelector('form').onsubmit = async event => {
   try {
     const response = await fetch('notes', { method: 'POST', body: JSON.stringify(body) });
     if (response.status === 409) throw new Error('The file or folder changed. Copy your draft before reopening it.');
-    if (response.status === 400) throw new Error('Enter some text and use a valid filename for the title.');
+    if (response.status === 400) {
+      noteFile.open = true;
+      throw new Error('Enter some text and use a valid filename for the title.');
+    }
     if (response.status === 413) throw new Error('This note is too large to save.');
     if (!response.ok) throw new Error('Could not save note');
     const path = await response.json();

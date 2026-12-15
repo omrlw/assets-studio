@@ -65,7 +65,7 @@ test('packed CLI and desktop lifecycle keep the runtime outside projects', { tim
   const base = line.match(/http:\/\/127\.0\.0\.1:\d+\/open-canvas\/[a-f0-9]+\//)?.[0];
   assert(base);
   // Follow the browser's own imports, including lazy exporters, in the unpacked release.
-  const pages = new Set(['', 'studio.css', 'welcome.svg', 'studio.js', 'inspect.js', 'extract.js']);
+  const pages = new Set(['', 'studio.css', 'welcome.svg', 'studio.js', 'inspect.js']);
   for (const page of pages) {
     const response = await fetch(base + page);
     assert.equal(response.status, 200, page);
@@ -529,6 +529,8 @@ test('compact context deduplicates and protects edits across detail and referenc
   assert.equal(reconcile(compact,compact + edit,detailed),detailed + edit);
   assert.equal(reconcile(detailed,detailed + edit,compact),compact + edit);
   assert.equal(reconcile(compact,edit,detailed),edit);
+  const custom = detailed.replace('.hero', '.custom') + 'Keep this example:\nBounds: 0,0,320,40';
+  assert.equal(reconcile(detailed, custom, compact), compact.replace('.hero', '.custom') + 'Keep this example:\nBounds: 0,0,320,40');
   assert.equal(reconcile(compact,compact + edit,'Reference: X\n' + compact),'Reference: X\n' + compact + edit);
 });
 

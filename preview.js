@@ -4,39 +4,26 @@
 const sheet = new CSSStyleSheet();
 sheet.replaceSync('html,body{overscroll-behavior:contain!important}');
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-addEventListener(
-  'pointerdown',
-  event => {
-    if (!event.isTrusted || !event.isPrimary) return;
-    if (event.button === 1) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const { pointerId, screenX, screenY } = event;
-      parent.postMessage({ middlePan: 'start', pointerId, screenX, screenY }, location.origin);
-    } else if (event.button === 0) {
-      const { ctrlKey, metaKey, shiftKey } = event;
-      parent.postMessage({ select: true, ctrlKey, metaKey, shiftKey }, location.origin);
-    }
-  },
-  true
-);
+addEventListener('pointerdown', event => {
+  if (!event.isTrusted || !event.isPrimary) return;
+  if (event.button === 1) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const { pointerId, screenX, screenY } = event;
+    parent.postMessage({ middlePan: 'start', pointerId, screenX, screenY }, location.origin);
+  } else if (event.button === 0) {
+    const { ctrlKey, metaKey, shiftKey } = event;
+    parent.postMessage({ select: true, ctrlKey, metaKey, shiftKey }, location.origin);
+  }
+}, true);
 // A quick release can arrive before the parent takes pointer capture.
-addEventListener(
-  'pointerup',
-  event => {
-    if (event.isTrusted && event.button === 1) {
-      parent.postMessage({ middlePan: 'end', pointerId: event.pointerId }, location.origin);
-    }
-  },
-  true
-);
-addEventListener(
-  'auxclick',
-  event => {
-    if (event.button === 1) event.preventDefault();
-  },
-  true
-);
+addEventListener('pointerup', event => {
+  if (event.isTrusted && event.button === 1)
+    parent.postMessage({ middlePan: 'end', pointerId: event.pointerId }, location.origin);
+}, true);
+addEventListener('auxclick', event => {
+  if (event.button === 1) event.preventDefault();
+}, true);
 {
   const available = event =>
     event.isTrusted &&
@@ -48,24 +35,19 @@ addEventListener(
     if (['ArrowLeft', 'ArrowRight'].includes(event.key) && !event.ctrlKey && !event.metaKey)
       parent.postMessage({ present: event.key }, location.origin);
     if (event.key === 'Escape') parent.postMessage('back-to-grid', location.origin);
+    if (canvasMode && !event.repeat && (event.key === 'Control' || event.key === 'Meta') && getSelection()?.isCollapsed)
+      parent.postMessage('canvas-keyboard', location.origin);
   });
+  let canvasMode = location.search?.endsWith('&run') || location.search?.endsWith('&capture');
   if (location.search) {
-    let canvasMode = location.search.endsWith('&run') || location.search.endsWith('&capture');
     // Notes and Select load an inspection frame. Keep its starting point in sync
     // with native page scrolling before the switch. Inspection has its own listener.
     const paused = new WeakSet();
     let inspecting = !canvasMode;
-    if (canvasMode) {
-      let pending = false;
-      addEventListener('scroll', () => {
-        if (pending || inspecting) return;
-        pending = true;
-        requestAnimationFrame(() => {
-          pending = false;
-          parent.postMessage({ reading: { x: scrollX, y: scrollY } }, location.origin);
-        });
-      });
+    function reportScroll() {
+      parent.postMessage({ reading: { x: scrollX, y: scrollY } }, location.origin);
     }
+    if (canvasMode) addEventListener('scroll', reportScroll);
     addEventListener('message', ({ source, origin, data }) => {
       if (source !== parent || origin !== location.origin) return;
       if (typeof data?.canvasMode === 'boolean') canvasMode = data.canvasMode;
@@ -80,13 +62,12 @@ addEventListener(
         if (root) parent.postMessage({ measure: [root.scrollWidth, root.scrollHeight], recheck: true }, location.origin);
       }
       if (data?.inspect === 'restore' && !inspecting) scrollTo(data.x, data.y);
-      if (!inspecting && Array.isArray(data?.activate)) {
+      if (!inspecting && typeof data?.activate === 'string') {
         inspecting = true;
-        for (const text of data.activate) {
-          const script = document.createElement('script');
-          script.textContent = text;
-          document.head.append(script);
-        }
+        removeEventListener('scroll', reportScroll);
+        const script = document.createElement('script');
+        script.textContent = data.activate;
+        document.head.append(script);
       }
       if (typeof data?.paused === 'boolean') {
         for (const animation of document.getAnimations()) {
@@ -110,28 +91,13 @@ addEventListener(
       event.clipboardData.setData('text/plain', document.title);
       parent.postMessage({ canvasCopy: token }, location.origin);
     });
-    addEventListener('keydown', event => {
-      if (
-        canvasMode &&
-        available(event) &&
-        !event.repeat &&
-        (event.key === 'Control' || event.key === 'Meta') &&
-        getSelection()?.isCollapsed
-      ) {
-        parent.postMessage('canvas-keyboard', location.origin);
-      }
-    });
   }
-  addEventListener(
-    'wheel',
-    event => {
-      if (!(event.ctrlKey || event.metaKey) || !available(event)) return;
-      event.preventDefault();
-      const { deltaY, deltaMode, clientX, clientY } = event;
-      parent.postMessage({ zoom: true, deltaY, deltaMode, clientX, clientY }, location.origin);
-    },
-    { passive: false }
-  );
+  addEventListener('wheel', event => {
+    if (!(event.ctrlKey || event.metaKey) || !available(event)) return;
+    event.preventDefault();
+    const { deltaY, deltaMode, clientX, clientY } = event;
+    parent.postMessage({ zoom: true, deltaY, deltaMode, clientX, clientY }, location.origin);
+  }, { passive: false });
 }
 // Wait only for unsettled documents. Observe an empty mount point for a bounded time.
 let initialPaint;

@@ -2,12 +2,15 @@
 
 # Canvas and Focus
 
-**Canvas** groups designs by folder. Expand a folder with its arrow, open it with its name or click a file to locate it. Drag folders to reorder them. Right-click a folder to create a subfolder. In narrow windows the explorer overlays the board.
+**Canvas** groups designs by folder. Click a chevron to expand or collapse a folder, or its name to open it. The explorer and grouped canvas remember their own choices. Search reveals matching designs. Drag folders in the sidebar to reorder them. Right-click a folder to create a subfolder.
+
+Click the current path to copy it. Right-click or hold a caption, or press Shift+F10, for file, layout and review actions. In narrow windows the explorer overlays the canvas.
 
 - Click a caption to select without interacting. Ctrl/Cmd-click toggles, Shift-click selects a range. Drag from empty space to select by area. Esc cancels.
-- Drag a caption or paste to enter **Free** layout. The icon left of Pause switches between Grouped and Free. Each folder and All assets keep their own positions, sizes and camera. Drop on a highlighted folder to move the files.
-- Middle-drag, Space-drag or use **Hand** to pan. Ctrl/Cmd-wheel zooms around the pointer. Click **Fit all designs** beside zoom or press Shift+1 to see the whole collection. Shift+2 fits the selection. Scrolling inside a live design stays there.
-- **Pause** requests stills on Canvas. Focus opens a live view. Compare has its own pause control. A temporary frame may run scripts to capture a still. Slow initialization and discarded graphics buffers can affect the result.
+- **Grouped** is the default. Drag a title to another folder on the canvas or in the sidebar. Release when the folder highlights to move the files and keep the current layout.
+- To place a design freely, drag its title to open space. Pasting also enters **Free**. The icon left of Pause switches layouts. Each folder and All assets remember their layout, positions, sizes and zoom.
+- Middle-drag, Space-drag or use **Hand** to pan. Ctrl/Cmd-wheel zooms around the pointer. Click the percentage for zoom controls in narrow windows. The circle beside zoom changes the background. At very small scales, a placeholder can stand in for an uncaptured preview. Select it or zoom in to see the design. Shift+2 fits the selection. Scrolling inside a live design stays there.
+- **Pause** requests stills on Canvas. Focus opens a live view. The same button pauses Compare independently. A temporary frame may run scripts to capture a still. Slow initialization and discarded graphics buffers can affect the result.
 
 Resize a selected design using the right edge, bottom edge or corner handle. Hold Shift to keep its proportions. The badge shows the preview width and height in CSS pixels. Double-click a handle to reset. Right-click a caption and choose **Layout** for **Viewport and scale** or **Auto fit**.
 
@@ -43,7 +46,7 @@ Extraction keeps an editable HTML subtree with matching styles, inherited proper
 
 ## Notes
 
-Press **N**. Click a target, drag a region, or click empty space for a free note. Right-click a selection or a folder to annotate it. Ctrl/Cmd+Enter saves. Open a numbered pin to edit, reply or resolve. Double-click a free note to edit.
+Press **N**. Click a target, drag a region, or click empty space for a free note. Right-click a selection or a folder to annotate it. Expand **Markdown file** for the destination and optional title. Ctrl/Cmd+Enter saves. Open a numbered pin to edit, reply or resolve. Double-click a free note to edit.
 
 Open **Notes** in the sidebar to search, filter or group by file or folder. Hide pins, reassign a comment or copy selected or open tasks to AI. Press Esc to return to your files. A missing selector is flagged when the design is inspected. Verify positional references if a design changed substantially.
 
@@ -59,7 +62,7 @@ Select at least two designs and press **C**. Choose a grid, side-by-side view or
 
 ## Focus
 
-**Focus** opens with the Focus button or F and starts with Cursor active. Choose Auto, Desktop, Tablet, Mobile or Custom beside the background colors. Shift+1 fits the current design. The menu sets CSS width independently of zoom.
+**Focus** opens with the Focus button or F and starts with Cursor active. Choose Auto, Desktop, Tablet, Mobile or Custom in the left controls. Shift+1 fits the current design. The menu sets CSS width independently of zoom.
 
 <details><summary>Reading position and links</summary>
 
@@ -68,7 +71,7 @@ Scroll to read a long page. Saving reloads the design at the current width, zoom
 </details>
 
 - **Cursor** (V) lets you click, type and scroll inside live designs in Canvas, Focus and Compare. After clicking inside a design, use the toolbar to switch tools.
-- **Copy** uses the selected fragment when inspecting, or the original source for whole components. Its menu offers PNG and compatible SVG exports. **Download** saves originals or a ZIP.
+- **Copy** uses the selected fragment when inspecting, or the original source for whole components. The arrow beside Copy offers PNG and compatible SVG conversions. Right-click a selected element for **Export static PNG**. **Download** saves originals or a ZIP.
 
 Each design is a single SVG with a viewBox or an HTML document with inline CSS, JavaScript and embedded resources. Include a title within the first 16 KiB. [Daylight](../assets/web/01-Daylight.html), [Side A](../assets/01-Sound/01-Side-A.html) and [Beat](../assets/03-Ink-Crew/01-Beat.svg) are examples in this repository.
 

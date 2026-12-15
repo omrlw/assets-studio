@@ -62,4 +62,4 @@ If the viewer is already running, send just the design request. The viewer never
 
 An empty `assets/` and `AGENTS.md` are all you should see in a new project. The viewer and server stay in the installation. The canvas updates when a file is saved. A chat without folder access can provide code for you to save there. Only open trusted designs. They can run scripts automatically in sandboxed preview frames.
 
-To reuse the example, open **Guide** and choose **Copy example prompt**. To append just the saving rules to an existing request, use **Ctrl/Cmd+K → Copy design instructions**.
+To reuse the example, open **Guide** and choose **Copy example prompt**. To append just the saving rules to an existing request, right-click empty canvas space and choose **Copy design instructions**.

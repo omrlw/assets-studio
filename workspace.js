@@ -92,59 +92,76 @@ export function dialog(title) {
   return box;
 }
 
-const recent = new Set();
-export function palette(entries, normalize) {
-  const box = dialog('Quick actions');
-  const input = element('input');
-  input.type = 'search';
-  input.placeholder = input.ariaLabel = 'Search actions, files, folders or notes';
-  const results = element('div', null, 'results');
-  box.append(input, results);
-  let active = 0;
-  const items = entries.filter(Boolean).map(([title, fn, key, tags = '']) =>
-    ({ title, fn, key, search: normalize(title + ' ' + tags) }));
-  function render() {
-    const q = normalize(input.value.trim());
-    const hits = [];
-    for (const item of items) {
-      const index = item.search.indexOf(q);
-      if (index < 0) continue;
-      item.score = (index === 0 ? 0 : 2) + (recent.has(item.title) ? 0 : 1);
-      hits.push(item);
+export function positionPopover(panel, { left, top, bottom, width }) {
+  const below = bottom + 7;
+  const w = panel.offsetWidth, h = panel.offsetHeight;
+  panel.style.left = Math.max(6, Math.min(left + width / 2 - w / 2, innerWidth - w - 6)) + 'px';
+  panel.style.top = Math.max(6, below + h < innerHeight ? below : top - h - 7) + 'px';
+}
+
+export function popupMenu(context, mod) {
+  context.ontoggle = e => {
+    if (e.newState === 'closed') {
+      context.replaceChildren();
+      context.back = null;
     }
-    active = 0;
-    const rows = hits.sort((a,b) => a.score - b.score).slice(0, 60).map(({title,fn,key},i) => {
-      const b = button('', () => {
-        box.close();
-        recent.add(title);
-        if (recent.size > 6) recent.delete(recent.values().next().value);
-        fn();
-      });
-      b.append(element('span',title), element('kbd',key));
-      b.ariaPressed = i === 0;
-      return b;
-    });
-    results.replaceChildren(...(rows.length ? rows : ['No results']));
-    results.scrollTop = 0;
-  }
-  input.oninput = render;
-  input.onkeydown = e => {
-    if (e.isComposing || !results.childElementCount) return;
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      e.stopPropagation();
-      return results.children[active].click();
-    }
-    if (!['ArrowUp','ArrowDown'].includes(e.key)) return;
-    e.preventDefault();
-    results.children[active].ariaPressed = false;
-    const n = results.childElementCount;
-    active = (active + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
-    results.children[active].ariaPressed = true;
-    results.children[active].scrollIntoView({ block: 'nearest' });
   };
-  render();
-  input.focus();
+  function popup(x, y, entries, back) {
+    if (context.matches(':popover-open')) context.hidePopover();
+    const buttons = [];
+    const items = back ? [['‹  Back', back], '-', ...entries] : entries;
+    for (const entry of items) {
+      if (!entry) continue;
+      if (entry === '-') {
+        if (buttons.at(-1)?.localName === 'button') buttons.push(element('hr'));
+        continue;
+      }
+      const [label, action, shortcut] = entry;
+      const group = Array.isArray(action);
+      if (!action || (group && !action.some(Boolean))) continue;
+      const button = element('button', label);
+      if (label.endsWith('to Trash')) button.className = 'danger';
+      button.setAttribute('role', 'menuitem');
+      if (shortcut) button.append(element('kbd', shortcut.replace('Ctrl', mod)));
+      if (group) {
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-label', label);
+        button.append(element('kbd', '›'));
+      }
+      button.onclick = () => {
+        if (group) return popup(x, y, action, () => popup(x, y, entries, back));
+        context.hidePopover();
+        action();
+      };
+      buttons.push(button);
+    }
+    if (buttons.at(-1)?.localName === 'hr') buttons.pop();
+    if (!buttons.length) return;
+    context.replaceChildren(...buttons);
+    context.back = back;
+    context.style.left = context.style.top = '0px';
+    context.showPopover();
+    positionPopover(context, { left: x, top: y, bottom: y, width: 0 });
+    context.querySelector('button')?.focus({ preventScroll: true });
+  }
+  context.onkeydown = e => {
+    const buttons = [...context.querySelectorAll('button')];
+    if (!buttons.length) return;
+    if (e.key === 'ArrowRight' && e.target.ariaHasPopup === 'menu') return e.target.onclick();
+    if (e.key === 'ArrowLeft') return context.back?.();
+    const i = buttons.indexOf(document.activeElement);
+    const index = {
+      ArrowDown: (i + 1) % buttons.length,
+      ArrowUp: (i - 1 + buttons.length) % buttons.length,
+      Home: 0,
+      End: buttons.length - 1
+    }[e.key];
+    if (index !== undefined) {
+      e.preventDefault();
+      buttons[index].focus();
+    }
+  };
+  return popup;
 }
 
 export function presentation(items, start, done) {
@@ -259,7 +276,7 @@ export function drawMarks(button) {
 
 export const parentPath = path => path.substring(0, path.lastIndexOf('/'));
 
-function fileRow(tile, depth, locate, preview) {
+function fileRow(tile, depth) {
   const row = element('button', null, 'tree-file');
   if (tile.button.dataset.marks) row.dataset.marks = tile.button.dataset.marks;
   row.style.paddingLeft = Math.min(96, depth * 13 + 24) + 'px';
@@ -268,30 +285,14 @@ function fileRow(tile, depth, locate, preview) {
   row.ariaPressed = tile.button.ariaPressed;
   row.append(tile.button.querySelector('svg').cloneNode(true), element('span', tile.asset.name));
   drawMarks(row);
-  row.onclick = e => locate(tile, e);
-  row.ondblclick = preview;
-  row.ondragstart = e => {
-    if (row.ariaPressed !== 'true') locate(tile, e);
-    e.dataTransfer.setData('application/x-canvas-move', location.pathname);
-    e.dataTransfer.effectAllowed = 'move';
-    document.getElementById('sidebar').classList.add('receiving');
-  };
-  row.ondragend = () => document.getElementById('sidebar').classList.remove('receiving');
   return row;
 }
 
-// Gallery order is already alphabetical. Only build file rows under open folders.
-export function renderExplorer(container, collections, gallery, expanded, ranks, compare, locate, preview) {
-  const folders = [], children = new Map(), files = new Map();
+// Both views use the same alphabetical file lists. Build rows only for open branches.
+export function renderExplorer(container, collections, files, expanded, ranks, compare) {
+  const children = Map.groupBy(collections.keys(), parentPath);
+  const folders = [];
   const rank = path => ranks.get(path) ?? Infinity;
-  function add(map, key, value) {
-    if (!map.has(key)) map.set(key, []);
-    map.get(key).push(value);
-  }
-  for (const path of collections.keys()) add(children, parentPath(path), path);
-  for (const tile of gallery.children) {
-    if (tile.asset && !tile.revision && (!tile.folder || expanded.has(tile.folder))) add(files, tile.folder, tile);
-  }
   const rows = [];
   function visit(parent, show, depth) {
     for (const path of (children.get(parent) ?? []).sort((a,b) => rank(a) - rank(b) || compare(a,b))) {
@@ -305,9 +306,37 @@ export function renderExplorer(container, collections, gallery, expanded, ranks,
       }
       visit(path, show && expanded.has(path), depth + 1);
     }
-    if (show) for (const tile of files.get(parent) ?? []) rows.push(tile.tree ??= fileRow(tile, depth, locate, preview));
+    if (show) for (const tile of files.get(parent) ?? []) rows.push(tile.tree ??= fileRow(tile, depth));
   }
   visit('', true, 0);
+  reconcileRows(container, rows);
+  return folders;
+}
+
+export function renderSections(container, groups, searching, folderLabel) {
+  const template = document.getElementById('section').content;
+  const headings = groups.map(group => {
+    const { path, count, closed } = group;
+    if (!group.heading) {
+      const heading = group.heading = template.firstElementChild.cloneNode(true);
+      heading.dataset.path = path;
+      const open = heading.lastElementChild;
+      open.title = path ? 'Open ' + path : 'Root files';
+      open.disabled = !path;
+      open.querySelector('span').textContent = folderLabel(path) || 'Root';
+    }
+    const twist = group.heading.firstElementChild;
+    twist.hidden = !path || searching;
+    twist.ariaExpanded = !closed;
+    twist.ariaLabel = (closed ? 'Expand ' : 'Collapse ') + path;
+    const label = group.heading.querySelector('small');
+    if (label.textContent !== String(count)) label.textContent = count;
+    return group.heading;
+  });
+  reconcileRows(container, headings);
+}
+
+function reconcileRows(container, rows) {
   const keep = new Set(rows);
   const active = container.contains(document.activeElement) && document.activeElement;
   for (const row of [...container.children]) if (!keep.has(row)) row.remove();
@@ -317,5 +346,4 @@ export function renderExplorer(container, collections, gallery, expanded, ranks,
     else next = next.nextElementSibling;
   }
   if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
-  return folders;
 }

@@ -3,9 +3,14 @@ export const caption = 25,
   clearance = 16;
 export const bottom = a => a.y + a.h + caption;
 export function bounds(items) {
-  const x = Math.min(...items.map(a => a.x)),
-    y = Math.min(...items.map(a => a.y));
-  return { x, y, w: Math.max(...items.map(a => a.x + a.w)) - x, h: Math.max(...items.map(bottom)) - y - caption };
+  let x = Infinity, y = Infinity, right = -Infinity, lower = -Infinity;
+  for (const tile of items) {
+    x = Math.min(x, tile.x);
+    y = Math.min(y, tile.y);
+    right = Math.max(right, tile.x + tile.w);
+    lower = Math.max(lower, tile.y + tile.h);
+  }
+  return { x, y, w: right - x, h: lower - y };
 }
 
 export function overlaps(a, b, x = 0, y = 0) {
