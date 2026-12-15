@@ -1,4 +1,31 @@
-# Open Canvas 2.3 validation
+# Open Canvas validation
+
+## 2.4.1 · Desktop controls and large collections
+
+Windows x64, Node 26.13.1, 2026-12-15. All 15 Node tests, the Chromium main and review workflows and all 49 cold previews passed on the final run. Checks cover disabled actions before selection, Notes inside the sidebar, submenu navigation, the position of Focus controls and a standalone project. An intermediate run timed out on SVG inspection after undo. Two repeats and the final run passed.
+
+Three server runs per revision used 27 files. The table shows medians. The save metric ends at receipt of the updated bytes. Browser rendering, agent time and the launcher are outside this test.
+
+| Revision | Server startup | Save to bytes | Server RSS | Idle CPU time per 1.5 s |
+| --- | ---: | ---: | ---: | ---: |
+| 0a5d0f3 | 110 ms | 34.7 ms | 67.9 MiB | 0 ms |
+| 2.4.1 | 103 ms | 31.0 ms | 67.4 MiB | 0 ms |
+
+Idle CPU readings are rounded. Small differences fall within the observed variation. The viewer now creates search keys on demand, avoids building marks for unmarked files and releases closed notes and menu rows.
+
+Time to the first HTML heading in Chromium, in milliseconds, across three local runs of the final build.
+
+| Files | Run 1 | Run 2 | Run 3 | Median |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 303 | 312 | 301 | 303 |
+| 500 | 708 | 560 | 548 | 560 |
+| 1,000 | 312 | 329 | 377 | 329 |
+
+The 300 ms target is still open. Each sample had four initial frames and at most four after Fit All, including temporary captures. This does not time all thumbnails. A smaller second batch was discarded after interleaved measurements varied from 347 to 1,061 ms for 1,000 files versus 310 to 1,524 ms on the baseline. These measurements do not establish a general speedup.
+
+[Reproduce the tests](docs/development.md)
+
+## 2.3 and 2.4.0
 
 ## Desktop and first-use checks
 

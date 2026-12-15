@@ -67,7 +67,7 @@
       </label>
       <nav aria-label="Collections">
         <button data-folder="" aria-pressed="true" title="All assets · Drop here to move to Root"><svg><use href="#grid"/></svg>All assets<small>0</small></button>
-        <button id="notes-manager" aria-expanded="false"><svg><use href="#note-icon"/></svg>Notes<small></small></button>
+        <button id="notes-manager" aria-controls="review" aria-expanded="false"><svg><use href="#note-icon"/></svg>Notes<small>0</small></button>
         <button id="commands" title="Quick actions (Ctrl+K)" aria-label="Quick actions" aria-keyshortcuts="Control+k Meta+k"><svg viewBox="0 0 24 24"><path d="M9 9H6a3 3 0 1 1 3-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3Z"/></svg>Quick actions<kbd>Ctrl K</kbd></button>
         <h2>Folders<button id="new-folder" title="New folder (Ctrl+Shift+N)" aria-label="New folder">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
@@ -77,6 +77,17 @@
         <button data-folder=".trash" aria-pressed="false"><svg aria-hidden="true"><use href="#bin"/></svg>Trash</button>
         <button id="empty-trash" hidden disabled>Empty trash</button>
       </nav>
+      <section id="review" hidden aria-label="Notes manager">
+        <h2><button id="close-review" title="Back to assets" aria-label="Back to assets"><svg viewBox="0 0 24 24"><path d="m11 5-7 7 7 7M4 12h16"/></svg>Notes</button></h2>
+        <input id="find-note" type="search" placeholder="Search comments" aria-label="Search comments">
+        <div class="filters">
+          <select id="status" aria-label="Note status"><option>All</option><option>Open</option><option>Resolved</option><option>Unlinked</option></select>
+          <select id="group-notes" aria-label="Group notes by"><option>File</option><option>Folder</option></select>
+          <button id="pins" aria-pressed="true">Pins</button>
+        </div>
+        <div id="comments"></div>
+        <div class="row"><button id="preview-notes">Preview</button><button id="copy-notes">Copy open notes to AI</button></div>
+      </section>
       <div class="status">
         <span id="connection" role="status">Connecting…</span>
         <button id="support" title="Support Open Canvas" aria-label="Support Open Canvas" popovertarget="support-links">
@@ -105,6 +116,10 @@
             </svg>
           </button>
         </div>
+        <div id="stepper" hidden>
+          <button id="prev" title="Previous asset (←)"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+          <button id="next" title="Next asset (→)"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        </div>
         <div class="file">
           <button id="selection" title="Copy file path" disabled><span aria-live="polite"></span>
             <svg><use href="#copy-icon"/></svg>
@@ -120,7 +135,7 @@
         <button id="cursor" aria-pressed="true" aria-label="Cursor" title="Cursor (V) · Click, type and scroll in the design" aria-keyshortcuts="V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 10-7 1-4 7Z" fill="currentColor"/></svg></button>
         <button id="select" aria-pressed="false" aria-label="Select" title="Select (S) · Inspect an element or drag a region" aria-keyshortcuts="S"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 4"/><path d="M9 9h6v6H9Z"/></svg></button>
         <button id="hand" aria-keyshortcuts="H" title="Hand (H) · Pan with the middle mouse button" aria-label="Hand" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 13V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-5-2-6.5-4.5L2 12a1.6 1.6 0 0 1 2.5-1.9Z"/></svg></button>
-        <button id="note" title="Add Markdown note (N)" aria-label="Notes" aria-pressed="false" aria-keyshortcuts="N" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#note-icon"/></svg></button>
+        <button id="note" title="Notes (N) · Click a target or drag a region" aria-label="Notes" aria-pressed="false" aria-keyshortcuts="N" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#note-icon"/></svg></button>
         <button id="preview" title="Focus (F)" aria-label="Focus" aria-keyshortcuts="F" disabled><svg aria-hidden="true"><use href="#expand"/></svg></button>
         <hr>
         <button id="zoom-out" title="Zoom out (Ctrl+−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
@@ -146,13 +161,9 @@
         </div>
         <select id="comparison" aria-label="Comparison layout" hidden><option>Grid</option><option>Side by side</option><option>Switch</option><option>Before / After</option><option>Slider</option><option>Opacity</option><option>Difference</option></select>
         <button id="sync-scroll" aria-pressed="true" title="Synchronize page scrolling" hidden>Sync</button>
-        <div id="stepper" hidden>
-          <button id="prev" title="Previous asset (←)"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-          <button id="next" title="Next asset (→)"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
-        </div>
       </div>
       <div class="panel actions">
-        <button id="selection-tools" aria-controls="context" hidden title="Selection actions · Context Preview, variations, properties and history" aria-label="Selection actions" aria-haspopup="menu"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></svg></button>
+        <button id="selection-tools" aria-controls="context" disabled title="Selection actions · Context Preview, variations, properties and history" aria-label="Selection actions" aria-haspopup="menu"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></svg></button>
         <button id="copy-ai" title="Copy a prompt for your chat" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h7m8 10v3a2 2 0 0 1-2 2h-9l-6 4V5Z"/><path d="m8 9 3 3-3 3m10-13 1.3 3.7L23 7l-3.7 1.3L18 12l-1.3-3.7L13 7l3.7-1.3Z"/></svg>Copy to AI</button>
         <button id="copy" title="Copy original source" disabled>
           <svg><use href="#copy-icon"/></svg>Copy
@@ -211,17 +222,6 @@
     <div id="outline" hidden aria-hidden="true"></div>
     <div id="hover-box" hidden aria-hidden="true"></div>
 
-    <section id="review" class="panel" hidden aria-label="Notes manager">
-      <h2>Notes <button id="close-review" title="Close notes"><svg><use href="#close"/></svg></button></h2>
-      <input id="find-note" type="search" placeholder="Search comments" aria-label="Search comments">
-      <div class="filters">
-        <select id="status" aria-label="Note status"><option>All</option><option>Open</option><option>Resolved</option><option>Unlinked</option></select>
-        <select id="group-notes" aria-label="Group notes by"><option>File</option><option>Folder</option></select>
-        <button id="pins" aria-pressed="true">Pins</button>
-      </div>
-      <div id="comments"></div>
-      <div class="row"><button id="preview-notes">Preview</button><button id="copy-notes">Copy open notes to AI</button></div>
-    </section>
     <div id="comparison-tools" class="panel" hidden>
       <input id="blend" type="range" aria-label="Comparison divider or opacity" value="50" hidden>
       <button id="flip">Swap</button><button id="freeze-pair" aria-pressed="false">Pause</button>
@@ -236,21 +236,17 @@
     <form method="dialog"><h2 id="guide-title">How Open Canvas works</h2><button title="Close"><svg><use href="#close"/></svg></button></form>
     <div class="illustration" aria-hidden="true"></div>
     <ol>
-      <li><strong>Open the same folder in your AI agent.</strong> Paste this example into the chat, or replace the first line with your idea.
+      <li><strong>Open this folder in your agent.</strong> Paste the prompt in chat.
         <blockquote id="guide-prompt"></blockquote>
         <button id="copy-example"><svg aria-hidden="true"><use href="#copy-icon"/></svg>Copy example prompt</button>
       </li>
-      <li><strong>Watch the design appear.</strong> Each save updates the canvas. Click inside to try it, or click its title and press F to test different widths.</li>
-      <li><strong>Point to a change.</strong> Press S and click an element or drag a region. Choose <b>Copy to AI</b>, paste in chat and describe the change. Only you send the message.</li>
+      <li><strong>Try the design.</strong> Changes appear on save. Click the title and press F to test widths.</li>
+      <li><strong>Ask for a change.</strong> Press S, select an element, then choose <b>Copy to AI</b> and paste in chat.</li>
     </ol>
     <details><summary>Organize and review designs</summary>
-    <p>Drag a title to switch to Free layout. Switch back to Grouped beside Pause. Drop titles on folders to move files. Drop on All assets to move to the root.</p>
-    <p>Click a title and press Ctrl+C. Point to a spot and press Ctrl+V to create an independent file. In All assets, copies stay in their source folders. In a folder, copies go there.</p>
-    <p>Drag on empty space to select multiple designs. Hold Shift to add or Ctrl to toggle. Press C to compare. Resize with the handles, hold Shift for proportions or double-click to reset. Hold Alt to bypass snapping.</p>
-    <p>Press N and click a design, drag a region or click empty space. Right-click for more actions. Double-click a note to edit.</p>
-    <p>Right-click a title for history, favorites, approval and locks. Deleting a folder moves its contents to Trash. Use Restore to bring them back.</p>
-    <p>Use the three dots beside Copy to AI for variations, references and version history. Copy and Download give you the original files. The arrow beside Copy offers other formats, including PNG.</p>
-    <p>Only preview designs you trust. Scripts run automatically. Pause requests stills.</p>
+    <p>Drag a title to move a design. Use the grid beside Pause to group by folder. Drop a title on a folder to move its file.</p>
+    <p>Shift-click titles and press C to compare. Press N to comment. Right-click a title for AI tools, review and file actions.</p>
+    <p>Open trusted designs only. Scripts run automatically.</p>
     </details>
     <details><summary>Keyboard shortcuts</summary>
     <p>Use ⌘ instead of Ctrl on Mac. Click a title or the canvas to use shortcuts after interacting with a design.</p>
@@ -285,7 +281,7 @@
     <p>Some shortcuts are reserved by browsers. The folder, toolbar and right-click menus offer the same actions.</p>
     </details>
   </dialog>
-  <dialog id="note-editor" aria-labelledby="note-heading">
+  <dialog id="note-editor" closedby="any" aria-labelledby="note-heading">
     <form>
       <h2 id="note-heading">New note</h2>
       <input id="note-name" placeholder="Note title" maxlength="100" aria-label="Note title">

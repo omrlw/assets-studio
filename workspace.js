@@ -261,7 +261,7 @@ export const parentPath = path => path.substring(0, path.lastIndexOf('/'));
 
 function fileRow(tile, depth, locate, preview) {
   const row = element('button', null, 'tree-file');
-  row.dataset.marks = tile.button.dataset.marks;
+  if (tile.button.dataset.marks) row.dataset.marks = tile.button.dataset.marks;
   row.style.paddingLeft = Math.min(96, depth * 13 + 24) + 'px';
   row.title = tile.title;
   row.draggable = true;

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 202" width="900" height="202" fill="none">
+  <title>Ask your agent, save local files, preview in the browser, then copy a selection back to chat.</title>
+  <rect width="900" height="202" fill="#f5f8ff" rx="18"/>
+  <g stroke="#adc5ed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M286 79h36m-7-7 7 7-7 7m259-7h36m-7-7 7 7-7 7"/>
+    <path d="M741 126v24q0 15-15 15H540m-180 0H174q-15 0-15-15v-24m-7 8 7-8 7 8" stroke="#1166ef"/>
+  </g>
+  <g fill="white" stroke="#d9e3f4">
+    <rect x="39" y="30" width="240" height="96" rx="14"/>
+    <rect x="330" y="30" width="240" height="96" rx="14"/>
+    <rect x="621" y="30" width="240" height="96" rx="14"/>
+  </g>
+  <g stroke="#1166ef" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="#ebf3ff">
+    <path d="M61 98V66q0-6 6-6h32q6 0 6 6v18q0 6-6 6H71z"/>
+    <path d="m75 70 6 5-6 5m11 0h8"/>
+    <path d="M353 67q0-6 6-6h11l6 6h16q6 0 6 6v18q0 6-6 6h-33q-6 0-6-6z"/>
+    <path d="m369 77-5 5 5 5m12-10 5 5-5 5"/>
+    <rect x="644" y="60" width="45" height="35" rx="5"/>
+    <path d="M644 70h45m-38-5h1m5 0h1"/>
+    <path d="m663 77 21 10-10 3-4 10z" fill="#1166ef"/>
+  </g>
+  <g font-family="Segoe UI, Arial, sans-serif" font-weight="600" font-size="20" fill="#151e32">
+    <text x="124" y="75">Your agent</text><text x="416" y="75">Local files</text><text x="705" y="75">Open Canvas</text>
+    <g font-size="16" font-weight="400" fill="#52637e">
+      <text x="124" y="98">Describe an idea</text><text x="416" y="98">Save HTML or SVG</text><text x="705" y="98">Preview and select</text>
+    </g>
+    <text x="450" y="171" font-size="17" fill="#075bd5" text-anchor="middle">Copy to AI → chat</text>
+  </g>
+</svg>

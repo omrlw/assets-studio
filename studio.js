@@ -555,7 +555,7 @@ function setPlayback(stop) {
   if (stop) for (const art of onscreen) renderer.cancel(art);
   main.classList.toggle('stopped', stopped);
   playback.title = playback.ariaLabel = (stopped ? 'Play' : 'Pause') + ' live previews in Canvas';
-  playback.disabled = false;
+  playback.disabled = layoutButton.disabled;
   renderer.refresh();
 }
 playback.onclick = () => {
@@ -594,7 +594,8 @@ function createTile(asset, temporary = false) {
   tile.art.dataset.kind = format.toUpperCase();
   if (format === 'html') tile.art.classList.add('html');
   tile.querySelector('use').setAttribute('href', fileIcon(asset));
-  applyFlags(tile);
+  if (flags.has(path)) applyFlags(tile);
+  else tile.flags = {};
   if (!temporary) tiles.set(path, tile);
   renderer.observer.observe(tile.art);
   return tile;
@@ -854,7 +855,7 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, project,
     } else added = true;
     const tile = current ?? createTile(asset);
     if (!current || tile.asset?.title !== asset.title || tile.classList.contains('invalid')) {
-      tile.key = normalize(asset.title + ' ' + asset.path);
+      tile.key = null;
       tile.label.textContent = asset.title;
       tile.classList.remove('invalid');
       if (search.value) refilter = true;
@@ -913,8 +914,10 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, project,
       filter();
     }
   } else if (refilter || changedNotes.length) filter();
-  if (removed || added || folders) indexNotes();
-  else if (changedNotes.length) updateNotes(changedNotes);
+  if (comments.length || changedNotes.length) {
+    if (removed || added || folders) indexNotes();
+    else if (changedNotes.length) updateNotes(changedNotes);
+  }
   if (initial) {
     const active = readPreference(viewKey(folder))?.active;
     if (!location.hash && active && tiles.has(active) && !tiles.get(active).hidden) select(tiles.get(active));
@@ -980,7 +983,9 @@ function updateSelection(next, current) {
   }
   if (selected && !sidebar.hidden && !pan?.box) selected.tree?.scrollIntoView({ block: 'nearest' });
   $('#arrange').hidden = count < 2 || !!galleryView;
-  $('#compare').hidden = !comparison && (!!galleryView || [...next].filter(t => !isNote(t)).length < 2);
+  let designs = 0;
+  for (const tile of next) if (!isNote(tile) && ++designs === 2) break;
+  $('#compare').hidden = !comparison && (!!galleryView || designs < 2);
   if (galleryView && count && !comparison) designLink();
   if (!count) setView(false);
   if (comparison && gallery.classList.contains('overlay')) {
@@ -1003,8 +1008,7 @@ function updateSelection(next, current) {
   $('#formats').disabled = count !== 1 || note || !!selected?.asset.image;
   preview.disabled = count !== 1 || (note && folder === trash);
   if (!galleryView) updatePreviewButton();
-  noteButton.title = 'Notes (N) · Click a target or drag a region';
-  $('#selection-tools').hidden = !count || folder === trash;
+  $('#selection-tools').disabled = !count || folder === trash;
   copyAI.disabled = selection.disabled = $('#copy').disabled = !count;
   downloadButton.disabled = !count || downloadButton.ariaBusy === 'true';
   updateCopyLabels();
@@ -1041,7 +1045,8 @@ function filter(reset = false) {
   for (const tile of gallery.children) {
     if (!tile.asset || tile.revision) continue;
     const group = byFolder.get(tile.folder);
-    const matches = status ? !!tile.flags[status] : tile.key.includes(query);
+    if (query && !status) tile.key ??= normalize(tile.asset.title + ' ' + tile.title);
+    const matches = !query || (status ? !!tile.flags[status] : tile.key.includes(query));
     const hidden = !group || !matches || !!tile.note?.links.some(link => targetOf(link));
     if (tile.hidden !== hidden) tile.hidden = hidden;
     if (!hidden) group.push(tile);
@@ -1063,7 +1068,7 @@ function filter(reset = false) {
     }
   }
   noteButton.disabled = folder === trash;
-  layoutButton.disabled = !visible.length;
+  $('#fit').disabled = playback.disabled = layoutButton.disabled = !visible.length;
   layout();
   if (reset) select(null);
   else {
@@ -1535,6 +1540,7 @@ function resize() {
   const view = camera();
   if (width > 730 && w <= 730 && !sidebar.hidden && !pan) {
     if (!free) view.left += panelEdge();
+    if (!review.hidden) toggleReview(false);
     sidebar.hidden = true;
     menu.ariaExpanded = false;
   }
@@ -2296,6 +2302,8 @@ sideFolders.onlostpointercapture = viewport.onlostpointercapture = event => {
 function updatePreviewButton() {
   const back = galleryView && !comparison;
   const edit = !galleryView && selectionSet.size === 1 && isNote(selected);
+  const fitButton = $('#fit');
+  fitButton.title = fitButton.ariaLabel = back ? 'Fit design (Shift+1)' : 'Fit all designs (Shift+1)';
   preview.ariaLabel = back ? 'Canvas' : edit ? 'Edit note' : comparison ? 'Open active design in Focus' : 'Focus';
   preview.title = preview.ariaLabel + (back ? ' (Esc)' : ' (F)');
   preview.setAttribute('aria-keyshortcuts', back ? 'Escape F' : 'F');
@@ -2308,6 +2316,7 @@ function setView(single) {
   const previous = galleryView;
   const original = comparison && (comparison.origin ? [comparison.origin].filter(t => t.isConnected) : comparison.items.filter(t => t.isConnected && !t.hidden));
   if (single) {
+    if (!review.hidden) toggleReview(false);
     sidebarWasHidden = sidebar.hidden;
     returnTool = tool;
   }
@@ -2466,6 +2475,7 @@ window.onmessage = ({ origin, source, data }) => {
 };
 
 function showSidebar(open) {
+  if (!review.hidden) toggleReview(false);
   if (open === !sidebar.hidden) return;
   const edge = panelEdge();
   sidebar.hidden = !open;
@@ -3020,7 +3030,7 @@ $('#clear-search').onclick = () => {
   search.value = '';
   search.oninput();
 };
-$('#fit').onclick = () => fit();
+$('#fit').onclick = () => galleryView && !comparison ? frameView() : fit();
 $('#commands kbd').textContent = mod + ' K';
 selection.onclick = () => copy(selected ? selectionInOrder().map(tile => tile.title) : [folder && folder + '/']);
 $('#design-link').onclick = () => copyReference(location.href, 'Design link copied');
@@ -3133,7 +3143,7 @@ document.onkeydown = event => {
     if (galleryView) focusGallery();
     return;
   }
-  if (key === 'Escape' && !review.hidden && !editor.open) return toggleReview(false);
+  if (key === 'Escape' && !review.hidden && !editor.open && !guide.open && !svgExport.open) return toggleReview(false);
   if (
     guide.open ||
     svgExport.open ||
@@ -3218,7 +3228,7 @@ document.onkeydown = event => {
   }
   if (code === 'Space' && !target.closest('button:not(.caption)')) return run(() => spaceMode(true));
   if (key.startsWith('Arrow') && target.type !== 'radio') return run(() => move(key.slice(5), shiftKey), true);
-  if (shiftKey && (code === 'Digit1' || key === '1')) return run(() => fit());
+  if (shiftKey && (code === 'Digit1' || key === '1')) return run($('#fit').onclick);
   if (shiftKey && (code === 'Digit2' || key === '2') && selected) return run(() => fit(selectionSet));
   if (key === 'Enter' && event.repeat) return event.preventDefault();
   if (key === 'Delete') {
@@ -3720,11 +3730,17 @@ function revealTarget(tile) {
   if (!tile.art.firstElementChild?.onload) tile.reveal = null;
 }
 function toggleReview(show = review.hidden) {
+  if (show !== review.hidden) return;
+  const restoreFocus = review.contains(document.activeElement);
+  if (show && sidebar.hidden) showSidebar(true);
   review.hidden = !show;
   $('#notes-manager').ariaExpanded = show;
   if (show) {
     renderReview();
-    $('#find-note').focus();
+    $('#close-review').focus({ preventScroll: true });
+  } else {
+    $('#comments').replaceChildren();
+    if (restoreFocus) $('#notes-manager').focus();
   }
 }
 function renderReview() {
@@ -3748,7 +3764,9 @@ function renderReview() {
   }
   for (const [name, items] of groups) {
     const heading = document.createElement('h3');
-    heading.textContent = name + ' · ' + items.length;
+    const label = element('span', name + ' · ' + items.length);
+    label.title = name;
+    heading.append(label);
     const pending = items.filter(t => !t.note.resolved);
     if (pending.length) heading.append(button('Copy open', () => copyNotesToChat(pending)));
     rows.push(heading);
@@ -3779,14 +3797,14 @@ function renderReview() {
           chooseTool('note');
           notify('Pick a new target · Esc to cancel');
         }),
-        button('AI', () => copyNotesToChat([tile])),
         button('…', e => noteActions(tile, e.clientX, e.clientY))
       );
       row.append(check, text, tools);
       rows.push(row);
     }
   }
-  $('#comments').replaceChildren(...(rows.length ? rows : ['No matching notes']));
+  const empty = comments.length ? 'No matching notes' : 'Choose the note tool and click a design to leave a note.';
+  $('#comments').replaceChildren(...(rows.length ? rows : [empty]));
   updateNoteActions();
 }
 function copyNotesToChat(items) {
@@ -3796,8 +3814,8 @@ function updateNoteActions() {
   const list = comments.filter(t => (marked.size ? marked.has(t.title) : !t.note.resolved));
   const copyNotes = $('#copy-notes');
   copyNotes.disabled = !list.length;
-  copyNotes.textContent = 'Copy ' + list.length + (marked.size ? ' selected' : ' open') + ' to AI';
-  copyNotes.title = notesPrompt(list.slice(0, 2)).slice(0, 260);
+  copyNotes.textContent = list.length ? 'Copy ' + list.length + ' to AI' : 'Copy to AI';
+  copyNotes.title = marked.size ? 'Copy selected notes' : 'Copy open notes';
   copyNotes.onclick = () => copyNotesToChat(list);
   $('#preview-notes').disabled = !list.length;
   $('#preview-notes').onclick = () => promptPreview(list);
@@ -4010,9 +4028,13 @@ $('#empty').ondrop = viewport.ondrop = e => {
 };
 
 const context = $('#context');
-function popup(x, y, entries) {
+context.ontoggle = e => {
+  if (e.newState === 'closed') context.replaceChildren();
+};
+function popup(x, y, entries, back) {
   if (context.matches(':popover-open')) context.hidePopover();
   const buttons = [];
+  if (back) entries = [['‹  Back', back], '-', ...entries];
   for (const entry of entries) {
     if (!entry) continue;
     if (entry === '-') {
@@ -4028,14 +4050,23 @@ function popup(x, y, entries) {
       key.textContent = shortcut.replace('Ctrl', mod);
       button.append(key);
     }
+    const group = Array.isArray(action);
+    if (group) {
+      button.setAttribute('aria-haspopup', 'menu');
+      button.setAttribute('aria-label', label);
+      button.append(element('kbd', '›'));
+    }
     button.disabled = !action;
     button.onclick = () => {
+      if (group) return popup(x, y, action, () => popup(x, y, entries));
       context.hidePopover();
       action();
     };
     buttons.push(button);
   }
+  if (buttons.at(-1)?.localName === 'hr') buttons.pop();
   context.replaceChildren(...buttons);
+  context.toggleAttribute('data-submenu', !!back);
   Object.assign(context.style, { left: '0px', top: '0px' });
   context.showPopover();
   context.style.left = Math.max(4, Math.min(x, innerWidth - context.offsetWidth - 6)) + 'px';
@@ -4045,6 +4076,8 @@ function popup(x, y, entries) {
 context.onkeydown = e => {
   const buttons = [...context.querySelectorAll('button:enabled')];
   if (!buttons.length) return;
+  if (e.key === 'ArrowRight' && document.activeElement.getAttribute('aria-haspopup') === 'menu') return document.activeElement.click();
+  if (e.key === 'ArrowLeft' && context.hasAttribute('data-submenu')) return buttons[0].click();
   const i = buttons.indexOf(document.activeElement);
   const index = {
     ArrowDown: (i + 1) % buttons.length,
@@ -4176,12 +4209,16 @@ function contextFor(tile, x, y) {
   }
   const multi = selectionSet.size > 1;
   if (tile.note && !multi) return noteActions(tile, x, y);
-  const prompts = [ai, ['Preview AI prompt', () => promptPreview()],
-    selectionLinks().length && ['Create variation', () => createVariation()],
-    !isNote(tile) && ['Copy visual reference', visualReference], ['Copy as reference', buildReferences], ['Add to references', addReferences]];
+  const prompts = ['AI tools', [
+    ['Preview AI prompt', () => promptPreview()],
+    (!isNote(tile) || [...selectionSet].some(t => !isNote(t))) && ['Create variation', () => createVariation()],
+    !isNote(tile) && ['Copy visual reference', visualReference],
+    ['Copy as reference', buildReferences],
+    ['Add to references', addReferences]
+  ]];
   if (picks.length)
     return popup(x, y, [
-      ...prompts,
+      ai, prompts,
       picks.at(-1).link.target && ['Design properties', properties],
       '-',
       ['Copy selection', () => copyInternal(), 'Ctrl+C'],
@@ -4196,49 +4233,13 @@ function contextFor(tile, x, y) {
       ['Export static PNG', () => copyInternal('export', true)]
     ]);
   popup(x, y, [
-    ...prompts,
-    !multi && ['Version history', () => versionsFor(tile)],
-    tile.revision && ['Restore this version', () => versionsFor(tile, tile.revision, 'restore')],
-    tile.revision && ['Create variant', () => versionsFor(tile, tile.revision, 'variant')],
-    !multi && ['Design issues', () => issuesFor(tile)],
-    ['Present selection', presentSelection],
-    !galleryView && [tile.flags.favorite ? 'Remove favorite' : 'Favorite', () => flag([...selectionSet], 'favorite', !tile.flags.favorite)],
-    !galleryView && [tile.flags.approved ? 'Remove approval' : 'Approved', () => flag([...selectionSet], 'approved', !tile.flags.approved)],
-    !galleryView && ['Lock or unlock', () => lockMenu(x,y), '›'],
-    '-',
-    [tile.asset.image && !multi ? 'Copy image' : 'Copy source', () => copy()],
-    !galleryView && paste,
-    !tile.revision && ['Duplicate', duplicate, 'Ctrl+D'],
+    ai, prompts,
     add,
     !multi && (!galleryView || comparison) && focus,
-    comparison && [
-      'Individual width…',
-      () => {
-        const input = prompt('CSS width · 0 to reset', comparison.widths.get(tile) || 0);
-        if (!input?.trim()) return;
-        const value = Number(input);
-        if (Number.isInteger(value) && value >= 0 && value <= 4096) {
-          if (value) comparison.widths.set(tile, value);
-          else comparison.widths.delete(tile);
-          layoutComparison();
-        } else notify('Use a width from 0 to 4096');
-      }
-    ],
     multi && !$('#compare').hidden && ['Compare', toggleCompare, 'C'],
-    multi && ['Align and distribute', () => arrangeMenu(x, y), '›'],
-    multi && ['Organize selection', () => arrange('Organize')],
-    !galleryView && !multi && ['Viewport and scale…', () => adjustViewport(tile)],
-    !galleryView &&
-      !multi && [
-        'Reset size',
-        () => {
-          setTileSize(tile, ...defaultSize, 1);
-          commitSize(tile);
-        }
-      ],
-    !galleryView && !multi && ['Auto fit', () => resetSize(tile)],
     '-',
-    path,
+    [tile.asset.image && !multi ? 'Copy image' : 'Copy source', () => copy()],
+    !tile.revision && ['Duplicate', duplicate, 'Ctrl+D'],
     !multi && !galleryView && ['Rename', () => renameAsset(tile), 'F2'],
     !galleryView && [
       'Move to folder',
@@ -4250,8 +4251,49 @@ function contextFor(tile, x, y) {
         ),
       '›'
     ],
-    [multi ? 'Download ZIP' : 'Download original', () => downloadButton.click(), 'Ctrl+Shift+D'],
-    !multi && !tile.asset.image && ['Export formats', () => $('#formats').click()],
+    '-',
+    ['Review', [
+      !multi && ['Version history', () => versionsFor(tile)],
+      tile.revision && ['Restore this version', () => versionsFor(tile, tile.revision, 'restore')],
+      tile.revision && ['Create variant', () => versionsFor(tile, tile.revision, 'variant')],
+      !multi && ['Design issues', () => issuesFor(tile)],
+      ['Present selection', presentSelection],
+      !galleryView && [tile.flags.favorite ? 'Remove favorite' : 'Favorite', () => flag([...selectionSet], 'favorite', !tile.flags.favorite)],
+      !galleryView && [tile.flags.approved ? 'Remove approval' : 'Approved', () => flag([...selectionSet], 'approved', !tile.flags.approved)],
+      !galleryView && ['Lock or unlock', () => lockMenu(x,y), '›'],
+    ]],
+    (!galleryView || comparison) && ['Layout', [
+      comparison && [
+        'Individual width…',
+        () => {
+          const input = prompt('CSS width · 0 to reset', comparison.widths.get(tile) || 0);
+          if (!input?.trim()) return;
+          const value = Number(input);
+          if (Number.isInteger(value) && value >= 0 && value <= 4096) {
+            if (value) comparison.widths.set(tile, value);
+            else comparison.widths.delete(tile);
+            layoutComparison();
+          } else notify('Use a width from 0 to 4096');
+        }
+      ],
+      multi && ['Align and distribute', () => arrangeMenu(x, y), '›'],
+      multi && ['Organize selection', () => arrange('Organize')],
+      !galleryView && !multi && ['Viewport and scale…', () => adjustViewport(tile)],
+      !galleryView &&
+        !multi && [
+          'Reset size',
+          () => {
+            setTileSize(tile, ...defaultSize, 1);
+            commitSize(tile);
+          }
+        ],
+      !galleryView && !multi && ['Auto fit', () => resetSize(tile)],
+    ]],
+    ['Copy and export', [
+      path, !galleryView && paste,
+      [multi ? 'Download ZIP' : 'Download original', () => downloadButton.click(), 'Ctrl+Shift+D'],
+      !multi && !tile.asset.image && ['Export formats', () => $('#formats').click()],
+    ]],
     '-',
     !tile.revision && ['Move to Trash', () => remove.click(), 'Delete']
   ]);

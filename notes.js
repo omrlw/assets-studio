@@ -60,8 +60,9 @@ export function editNote({ asset, to, links, event, library, source, committed }
   editor.style.cssText = '';
   describeTarget();
   editor.showModal();
-  if (event) {
-    const x = Math.max(6, Math.min(innerWidth - editor.offsetWidth - 8, event.clientX + 12));
+  if (event && (event.clientX || event.clientY)) {
+    const room = innerWidth - editor.offsetWidth - 8;
+    const x = Math.max(8, event.clientX + 12 <= room ? event.clientX + 12 : event.clientX - editor.offsetWidth - 12);
     const y = Math.max(6, Math.min(innerHeight - editor.offsetHeight - 8, event.clientY + 12));
     Object.assign(editor.style, { margin: '0', left: x + 'px', top: y + 'px' });
   }

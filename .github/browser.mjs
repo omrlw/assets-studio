@@ -224,6 +224,10 @@ async function exercise(page, first, directory) {
   const file = path => page.locator('.tile[title="' + path + '"]');
   const next = file('F0/5.svg');
   console.log('Toolbar and canvas backgrounds');
+  for (const id of ['copy-ai', 'copy', 'formats', 'download']) {
+    assert(await page.locator('#' + id).isVisible());
+    assert(await page.locator('#' + id).isDisabled());
+  }
   const preview = page.locator('.tools > #note + #preview');
   assert.equal(await preview.innerText(), '');
   assert.equal(await preview.getAttribute('aria-label'), 'Focus');
@@ -277,6 +281,8 @@ async function exercise(page, first, directory) {
   }
   await click('#notes-manager');
   await count('.comment', 5);
+  assert(await page.locator('#sidebar #review').isVisible());
+  assert(await page.locator('#sidebar nav').isHidden());
   await click('#copy-notes');
   const prompt = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(prompt, /Comentario 5/);
@@ -304,6 +310,10 @@ async function exercise(page, first, directory) {
   await key('Control+z');
   await duplicate.waitFor({ state: 'detached' });
   await open(first);
+  assert(await page.getByRole('menuitem').count() <= 12);
+  await menu('Review');
+  assert(await page.getByText('Version history', { exact: true }).isVisible());
+  await key('ArrowLeft');
   await menu('Copy to AI');
   await page.waitForTimeout(100);
   console.log('Live sync and moves');
@@ -508,7 +518,11 @@ async function exercise(page, first, directory) {
   await check();
   console.log('Cursor and inspection in Focus');
   await click('.tree-file[title="F3/Nested/Button.html"]');
+  const tools = page.locator('.tools');
+  const beforeFocus = await tools.boundingBox();
   await preview.click();
+  assert.deepEqual(await tools.boundingBox(), beforeFocus);
+  assert((await page.locator('#devices').boundingBox()).x > beforeFocus.x + beforeFocus.width);
   assert.equal(await preview.getAttribute('aria-label'), 'Canvas');
   assert.equal(await preview.locator('use').getAttribute('href'), '#grid');
   const buttonTile = file('F3/Nested/Button.html');

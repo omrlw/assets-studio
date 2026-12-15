@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lima · Harbor</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;min-height:100dvh;display:grid;place-items:center;font-family:Arial,sans-serif}
+main {--top:#882d52;--mid:#ff764d;--bottom:#ffd782;--sea:#d64140;--rock:#511438;position:relative;isolation:isolate;color:white;width:min(100vw,320px);height:416px;overflow:hidden;border-radius:24px;padding:26px 23px}
+main.night {--top:#141447;--mid:#5741c8;--bottom:#ff9abd;--sea:#413aaf;--rock:#150e43}
+svg {position:absolute;inset:0;z-index:-1}
+.stars,.night .birds {display:none}
+.night .stars {display:block}
+.night .land {filter:brightness(.57) saturate(.9)}
+header,footer {display:flex;align-items:center;justify-content:space-between}
+header {font-size:23px;font-weight:bold;letter-spacing:-.8px}
+button {border:1px solid #ffffff80;border-radius:22px;padding:8px 14px;font:bold 13px Arial;color:#142154;background:white;cursor:pointer}
+button:focus-visible {outline:3px solid gold}
+strong {display:block;font-size:78px;letter-spacing:-5px;margin:20px 0 0;line-height:1}
+p {margin:8px 0;font-size:16px}
+footer {position:absolute;inset:auto 0 0;padding:20px 23px;background:var(--rock);font-size:13px}
+</style>
+<main class="">
+  <svg viewBox="0 0 320 380" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--top)"/><stop offset=".5" stop-color="var(--mid)"/><stop offset=".76" stop-color="var(--bottom)"/></linearGradient>
+      <linearGradient id="water" x2="0" y2="1"><stop stop-color="var(--sea)"/><stop offset="1" stop-color="var(--rock)"/></linearGradient>
+    </defs>
+    <rect width="320" height="380" fill="url(#sky)"/>
+    <g class="stars" fill="white"><circle cx="0" cy="0" r="1.2"/><circle cx="129" cy="11" r="0.65"/><circle cx="258" cy="44" r="0.65"/><circle cx="67" cy="99" r="1.2"/><circle cx="196" cy="176" r="0.65"/><circle cx="5" cy="30" r="0.65"/><circle cx="134" cy="151" r="1.2"/><circle cx="263" cy="49" r="0.65"/><circle cx="72" cy="214" r="0.65"/><circle cx="201" cy="156" r="1.2"/><circle cx="10" cy="120" r="0.65"/><circle cx="139" cy="106" r="0.65"/><circle cx="268" cy="114" r="1.2"/><circle cx="77" cy="144" r="0.65"/><circle cx="206" cy="196" r="0.65"/><circle cx="15" cy="25" r="1.2"/><circle cx="144" cy="121" r="0.65"/><circle cx="273" cy="239" r="0.65"/><circle cx="82" cy="134" r="1.2"/><circle cx="211" cy="51" r="0.65"/><circle cx="20" cy="235" r="0.65"/><circle cx="149" cy="196" r="1.2"/><circle cx="278" cy="179" r="0.65"/><circle cx="87" cy="184" r="0.65"/><circle cx="216" cy="211" r="1.2"/><circle cx="25" cy="15" r="0.65"/><circle cx="154" cy="86" r="0.65"/><circle cx="283" cy="179" r="1.2"/><circle cx="92" cy="49" r="0.65"/><circle cx="221" cy="186" r="0.65"/><circle cx="30" cy="100" r="1.2"/><circle cx="159" cy="36" r="0.65"/><circle cx="288" cy="239" r="0.65"/><circle cx="97" cy="219" r="1.2"/><circle cx="226" cy="221" r="0.65"/><circle cx="35" cy="0" r="0.65"/><circle cx="164" cy="46" r="1.2"/><circle cx="293" cy="114" r="0.65"/><circle cx="102" cy="204" r="0.65"/><circle cx="231" cy="71" r="1.2"/><circle cx="40" cy="205" r="0.65"/><circle cx="169" cy="116" r="0.65"/><circle cx="298" cy="49" r="1.2"/></g>
+    <circle cx="190" cy="252" r="68" fill="#fffbc5"/>
+    <path class="birds" d="M127 196q9-3 15 4 4-8 13-8m-43 20q7-2 11 3 4-6 10-6m42-33q7-2 12 3 4-6 10-6" stroke="var(--rock)" fill="none" stroke-width="2" stroke-linecap="round"/>
+    <path fill="url(#water)" d="M0 281H320V380H0Z"/>
+    <path d="M0 285h6M83 286.44h9M166 287.88h12M249 289.32h15M7 290.76h18M90 292.2h21M173 293.64h24M256 295.08h27M14 296.52h30M97 297.96h6M180 299.4h9M263 300.84h12M21 302.28h15M104 303.72h18M187 305.16h21M270 306.6h24M28 308.04h27M111 309.48h30M194 310.92h6M277 312.36h9M35 313.8h12M118 315.24h15M201 316.68h18M284 318.12h21M42 319.56h24M125 321h27M208 322.44h30M291 323.88h6M49 325.32h9M132 326.76h12M215 328.2h15M298 329.64h18M56 331.08h21M139 332.52h24M222 333.96h27M305 335.4h30M63 336.84h6M146 338.28h9M229 339.72h12M312 341.15999999999997h15M70 342.6h18M153 344.04h21M236 345.48h24M319 346.92h27M77 348.36h30M160 349.8h6M243 351.24h9M1 352.68h12M84 354.12h15M167 355.56h18M250 357h21M8 358.44h24M91 359.88h27M174 361.32h30M257 362.76h6M15 364.2h9M98 365.64h12M181 367.08h15" stroke="#fff5b2" opacity=".48" stroke-width="1.4"/>
+    <g class="land"><path d="M0 285Q60 243 88 253L135 271 160 270 195 283 250 271 320 278V303H0" fill="var(--rock)" opacity=".6"/>
+<g transform="translate(84 255)"><path d="M0 62L46 5V62Z" fill="#fff1ce"/><path d="M51 14L80 62H51Z" fill="#ffc3a0"/><path d="M-6 66H87L79 75H5Z" fill="var(--rock)"/></g>
+<path d="M320 305l-56 18-8 13-50 16-22 29h140Z" fill="var(--rock)"/></g>
+  </svg>
+  <header>Lima, PE <button id="mode" aria-label="Switch between day and night">☾ Night</button></header>
+  <strong>24°</strong>
+  <p>Sunny</p>
+  <footer><span>Wind &nbsp;<b>12 km/h</b></span><span>Humidity &nbsp;<b>64%</b></span></footer>
+</main>
+<script>
+const mode = document.querySelector('#mode');
+mode.onclick = () => {
+  const night = document.querySelector('main').classList.toggle('night');
+  mode.textContent = night ? '☀ Day' : '☾ Night';
+  document.querySelector('strong').textContent = night ? '18°' : '24°';
+  document.querySelector('p').textContent = night ? 'Clear night' : 'Sunny';
+};
+</script>
+</html>
