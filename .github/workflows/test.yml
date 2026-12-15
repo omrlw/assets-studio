@@ -16,3 +16,8 @@ jobs:
         with:
           node-version: 22.13.0
       - run: npm test
+      - name: Build and start the native portable app
+        if: runner.os != 'Windows'
+        run: |
+          python3 desktop/build-portable.py "$(node -p 'process.platform + "-" + process.arch')"
+          node --test .github/portable-smoke.mjs

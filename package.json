@@ -1,6 +1,6 @@
 {
   "name": "open-canvas",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "The local design canvas for AI coding agents.",
   "type": "module",
   "license": "MIT",
@@ -29,6 +29,7 @@
     "server.js",
     "index.html",
     "studio.css",
+    "welcome.svg",
     "studio.js",
     "svg-export.js",
     "zip.js",
@@ -54,6 +55,7 @@
   "scripts": {
     "test": "node --test .github/test.js",
     "bench": "node .github/bench.js",
+    "build:portable": "python desktop/build-portable.py",
     "build:windows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File desktop/build.ps1"
   }
 }

@@ -3,7 +3,7 @@ import { button, dialog, element, options } from './workspace.js';
 export const exampleBrief = 'Design a Lima weather card with a day/night toggle.';
 export const designInstructions = folder =>
   'Save one standalone HTML or SVG per variant in ' + JSON.stringify(folder) + '. Return paths only.';
-export const examplePrompt = folder => exampleBrief + '\n' + designInstructions(folder);
+export const examplePrompt = (folder, brief = exampleBrief) => brief + '\n' + designInstructions(folder);
 
 // A selector identifies an element independently of its position or current text.
 const target = l => [l.file, l.version, l.target, l.region, l.region && l.viewport];

@@ -4,19 +4,34 @@ Design alongside your chat. Open Canvas watches a local folder of standalone des
 
 ## Windows
 
-1. Download and run [OpenCanvasSetup.exe](https://github.com/omrlw/open-canvas/releases/latest/download/OpenCanvasSetup.exe) for Windows x64. It installs the app and its private Node runtime for your Windows account and adds **Open Canvas** to Start.
-2. Choose **Open folder…** or a recent project. Use **Copy link** for the browser inside Codex or **Open in browser** for your default browser.
-3. Open the **same folder** in Codex, Claude Code or another agent with file access. On the empty canvas, click **Copy example prompt** and paste it in chat. Send it as written to try the interactive weather card, or replace the first line with your idea. The second line tells the agent where to write the file, even if it ignores `AGENTS.md`.
+1. Download [OpenCanvasSetup.exe](https://github.com/omrlw/open-canvas/releases/download/v2.4.0/OpenCanvasSetup.exe) for Windows x64 and choose **Install and open**. It installs the app and its private Node runtime for your Windows account and adds **Open Canvas** to Start. For a portable copy, extract the [Windows ZIP](https://github.com/omrlw/open-canvas/releases/download/v2.4.0/OpenCanvas-2.4.0-windows-x64.zip) and run `Open Canvas.exe`.
+2. Choose **Open folder…**, drop a project folder on the window or select a recent project. Use **Copy link** for the browser inside Codex or **Open in browser** for your default browser.
+3. Open the **same folder** in Codex, Claude Code or another agent with file access. On the empty canvas, keep the Lima weather card example or type your own idea. Click **Copy prompt** and paste it in chat. Open Canvas adds the current destination and saving rules. **Import files** also lets you start with an existing design.
 4. Keep the app minimized while you work. **Stop**, switching projects or closing the app stops the current server. Closing a browser tab leaves it running.
 
 The installer works offline. The build in this workspace is unsigned. To remove it, close the app, delete its Start menu shortcut and remove `%LOCALAPPDATA%\Programs\Open Canvas`. Recent paths live in `%LOCALAPPDATA%\Open Canvas\recent.txt`. Canvas preferences are stored locally in the browser.
+
+## macOS and Linux desktop builds
+
+Choose the download for your processor. Each portable build includes Node and uses system dialogs to open a folder. The browser runs the same canvas on every platform.
+
+| System | Archive | Start |
+| --- | --- | --- |
+| macOS, Apple silicon | [macOS ARM64](https://github.com/omrlw/open-canvas/releases/download/v2.4.0/OpenCanvas-macos-arm64.zip) | Extract and open **Open Canvas.app** |
+| macOS, Intel | [macOS x64](https://github.com/omrlw/open-canvas/releases/download/v2.4.0/OpenCanvas-macos-x64.zip) | Extract and open **Open Canvas.app** |
+| Linux, x86-64 | [Linux x64](https://github.com/omrlw/open-canvas/releases/download/v2.4.0/OpenCanvas-linux-x64.tar.gz) | Extract and run **open-canvas** |
+| Linux, ARM64 | [Linux ARM64](https://github.com/omrlw/open-canvas/releases/download/v2.4.0/OpenCanvas-linux-arm64.tar.gz) | Extract and run **open-canvas** |
+
+Choose a project folder and keep the status dialog open. The browser opens automatically. On macOS, **Copy link** copies the local URL. Choose **Stop** to end the session. Local builds are unsigned and the Mac app is not notarized. If macOS blocks it, use the terminal workflow below.
+
+Linux uses Zenity or KDialog for folder selection and `xdg-open` for the browser. Without a dialog utility, run `./open-canvas "/path/to/project"` from the extracted directory in a terminal. The URL is printed there. Append `--no-open` to skip the browser and press Ctrl+C to stop.
 
 ## Terminal
 
 From your project folder, run this with Node.js 22.13+, npm and Git.
 
 ```sh
-npx --yes github:omrlw/open-canvas#v2.3.1
+npx --yes github:omrlw/open-canvas#v2.4.0
 ```
 
 The command prints a local link and opens your browser in an interactive terminal. Keep the terminal running. Press Ctrl+C to stop. Append `--no-open` for the link only, `--init` to prepare the folder and exit, or `--prompt` to prepare it and print a ready-to-paste design request without starting a server.
@@ -26,7 +41,7 @@ The command prints a local link and opens your browser in an interactive termina
 In an agent with terminal and file access, paste this into a new project. Replace the design request with your own.
 
 ```text
-Run npx --yes github:omrlw/open-canvas#v2.3.1 --no-open in the background from this folder.
+Run npx --yes github:omrlw/open-canvas#v2.4.0 --no-open in the background from this folder.
 Create a Lima weather card with a day/night toggle as one standalone HTML file in assets/.
 Return the local canvas URL and the file path.
 ```
@@ -41,7 +56,7 @@ If the viewer is already running, send just the design request. The viewer never
 
 An empty `assets/` and `AGENTS.md` are all you should see in a new project. The viewer and server stay in the installation. The canvas updates when a file is saved. A chat without folder access can provide code for you to save there. Only open trusted designs. They can run scripts automatically in sandboxed preview frames.
 
-To reuse the example, open **Quick guide**. To append just the saving rules to an existing request, use **Ctrl/Cmd+K → Copy design instructions**.
+To reuse the example, open **Guide** and choose **Copy example prompt**. To append just the saving rules to an existing request, use **Ctrl/Cmd+K → Copy design instructions**.
 
 ## Canvas and Focus
 
@@ -49,7 +64,7 @@ To reuse the example, open **Quick guide**. To append just the saving rules to a
 
 - Click a caption to select without interacting. Ctrl/Cmd-click toggles, Shift-click selects a range. Drag from empty space to select by area. Esc cancels.
 - Drag a caption or paste to enter **Free** layout. The icon left of Pause switches between Grouped and Free. Each folder and All assets keep their own positions, sizes and camera. Drop on a highlighted folder to move the files.
-- Middle-drag, Space-drag or use **Hand** to pan. Ctrl/Cmd-wheel zooms around the pointer. Shift+1 fits all, Shift+2 fits the selection. Scrolling inside a live design stays there.
+- Middle-drag, Space-drag or use **Hand** to pan. Ctrl/Cmd-wheel zooms around the pointer. Click **Fit all designs** beside zoom or press Shift+1 to see the whole collection. Shift+2 fits the selection. Scrolling inside a live design stays there.
 - **Pause** requests stills on Canvas. Focus opens a live view. Compare has its own pause control. A temporary frame may run scripts to capture a still. Slow initialization and discarded graphics buffers can affect the result.
 
 Resize a selected design using the right edge, bottom edge or corner handle. Hold Shift to keep its proportions. The badge shows the preview width and height in CSS pixels. Double-click a handle to reset. Right-click a caption for **Viewport and scale** or **Auto fit**. Auto fit measures the content and its spacing. Tall responsive pages get a wider preview and a second measurement after reflow. Pages that exceed 4,096 CSS pixels or grow with the viewport remain scrollable. Resize manually or enter Focus for normal scrollbars. Drag with Alt to bypass magnetic alignment. Movement and resizing still leave space between designs. With multiple designs selected, use the alignment icon for alignment, equal gaps, distribution and automatic arrangement.
@@ -70,7 +85,7 @@ Each comment lives in a readable `*.note.md` file. A structured header contains 
 
 ## Review and reuse
 
-Press **Ctrl/Cmd+K** or use the command icon in the sidebar to search actions, files, folders and notes. Use arrows and Enter to run an action. Right-click a caption to mark it **Favorite** or **Approved**, or lock position, size or both. Position locking pins a Free layout. Unlock to regroup. Use Quick actions or search for `#favorite` or `#approved`. These flags stay in browser storage.
+Press **Ctrl/Cmd+K** or choose **Quick actions** in the sidebar to search actions, files, folders and notes. Use arrows and Enter to run an action. Right-click a caption to mark it **Favorite** or **Approved**, or lock position, size or both. Position locking pins a Free layout. Unlock to regroup. Use Quick actions or search for `#favorite` or `#approved`. These flags stay in browser storage.
 
 **Copy to AI** copies project-relative paths and the selected target or region. Paste into chat and complete the task. Nothing is sent automatically. Choose **Preview AI prompt** from the three dots or Quick actions to edit the text. **Detailed** adds available geometry and text. Switching detail preserves your task. Reset regenerates the prompt. For notes, choose the main instruction, latest reply, conversation or selected text.
 
@@ -122,9 +137,11 @@ The first command serves the examples in a checkout. The positional form watches
 - `project.js` resolves the project layout. `server.js` handles process lifetime and CLI arguments.
 - `core.js` exports `startCanvas({ directory, prefix, port })`, returning the local URL and a close function. It indexes titles, watches the design directory, serves immutable originals and sends file deltas via Server-Sent Events.
 - `index.html`, `studio.css` and `studio.js` manage Canvas, Focus and Compare. `rendering.js` budgets live frames and caches stills. `workspace.js` renders the explorer, dialogs and Quick actions. `context.js`, `clipboard.js`, `notes.js`, `comparison.js`, `history.js` and `portability.js` handle prompts, capture, note editing, comparisons, Undo and workspace transfer. `versions.js` manages local snapshots. `diagnostics.js` runs inside the sandbox. `geometry.js` implements packing, snapping and collision handling. `annotations.js` parses and updates Markdown references. `preview.js` runs only inside previews. Inspection frames add `inspect.js` and `extract.js`. Selection outlines live outside the design. SVG and ZIP exporters load on demand.
-- `desktop/` contains a small Windows Forms launcher and a per-user installer. The launcher owns a local child process via a pipe. It never embeds a browser.
+- `desktop/` contains the Windows WPF launcher and installer, plus the portable macOS and Linux entry point. Windows owns a local child process via a pipe. The launchers use the system browser. The desktop artwork in `desktop/Welcome.png` is a 2× rendition of `welcome.svg` for WPF.
 
 On Windows x64 run `npm run build:windows` to produce `dist/OpenCanvasSetup.exe` and the portable `dist/Open Canvas/` folder. The portable archive is `dist/canvas.zip`. The build uses the Windows .NET Framework compiler, PowerShell, the local Node executable and its matching license. It fetches the license once if `dist/NODE-LICENSE-<node-version>.txt` is missing. Packaging uses an explicit file list that excludes internal product documentation and designs.
+
+For Mac and Linux, `npm run build:portable` uses Python 3.9+ and its standard library at packaging time only. Alternatively use `python3 desktop/build-portable.py linux-x64` or substitute `linux-arm64`, `darwin-x64` or `darwin-arm64`. The script caches official Node archives in `dist/`, checks pinned SHA-256 hashes, and bundles the executable and license with the same viewer file list. Run `node --test .github/portable-smoke.mjs` on the corresponding host to extract and start the app without a GUI.
 
 The benchmark copies the example gallery to a temporary folder and adds a 200-section HTML page. It measures server readiness, ten saves through event delivery and retrieval of the changed bytes, server RSS and idle CPU. Browser rendering and GPU usage are outside this measurement.
 

@@ -28,7 +28,7 @@ const sideFolders = $('#folders');
 const menu = $('#menu');
 const allAssets = $('[data-folder=""]');
 const trashButton = $('[data-folder=".trash"]');
-const guide = $('dialog');
+const guide = $('#guide');
 const svgExport = $('#svg-export');
 const formats = $('#formats-list');
 const supportLinks = $('#support-links');
@@ -1073,16 +1073,26 @@ function filter(reset = false) {
   }
   $('#stepper').hidden = designs < 2;
   $('#empty').hidden = visible.length > 0 || showDeleted;
-  if (!visible.length && !showDeleted) {
-    const [title, hint] = query
-      ? ['No matching assets', 'Try another name or folder.']
-      : folder === trash
-        ? ['Trash is empty', '']
-        : [folder ? designFolder() : 'Create your first design',
-          'Open this project in your coding agent and paste the prompt.'];
-    $('#instructions').hidden = !!query || folder === trash;
-    $('#empty strong').textContent = title;
-    $('#empty span').textContent = hint;
+  if (!visible.length && !showDeleted) showEmptyState(query);
+}
+
+function showEmptyState(query) {
+  const start = !query && folder !== trash;
+  $('#starter').hidden = $('#empty .illustration').hidden = !start;
+  $('#clear-search').hidden = !query;
+  const title = $('#empty-title');
+  const hint = $('#empty-hint');
+  if (query) {
+    title.textContent = 'No matching assets';
+    hint.textContent = 'Try a different name or folder.';
+  } else if (folder === trash) {
+    title.textContent = 'Trash is empty';
+    hint.textContent = 'Deleted designs and folders will appear here.';
+  } else {
+    title.textContent = folder ? 'Design in this folder' : 'Create your first design';
+    hint.textContent = 'Open this project in your AI agent and paste the prompt in chat. Your design appears here when the agent saves it.';
+    $('#destination').textContent = designFolder();
+    $('#destination').title = designInstructions(designFolder());
   }
 }
 
@@ -1347,6 +1357,7 @@ function layout() {
   const grouped = !free;
   if (layoutButton.ariaPressed !== String(grouped)) {
     layoutButton.ariaPressed = grouped;
+    layoutButton.querySelector('span').textContent = grouped ? 'Grouped' : 'Free';
     layoutButton.title = grouped ? 'Grouped · Switch to free layout' : 'Free · Group by folder';
     layoutButton.querySelector('use').setAttribute('href', grouped ? '#grid' : '#free-layout');
   }
@@ -2287,6 +2298,7 @@ function updatePreviewButton() {
   const back = galleryView && !comparison;
   const edit = !galleryView && selectionSet.size === 1 && isNote(selected);
   preview.ariaLabel = back ? 'Canvas' : edit ? 'Edit note' : comparison ? 'Open active design in Focus' : 'Focus';
+  preview.querySelector('span').textContent = comparison ? 'Focus' : preview.ariaLabel;
   preview.title = preview.ariaLabel + (back ? ' (Esc)' : ' (F)');
   preview.setAttribute('aria-keyshortcuts', back ? 'Escape F' : 'F');
   preview.querySelector('use').setAttribute('href', back ? '#grid' : edit ? '#note-icon' : '#expand');
@@ -2995,8 +3007,23 @@ copyAI.onclick = () => {
 function designFolder() {
   return (library ?? 'assets/') + (folder && folder !== trash ? folder + '/' : '');
 }
-$('#instructions').title = exampleBrief;
-$('#instructions').onclick = () => copyReference(examplePrompt(designFolder()), 'Copied · Edit the first line to try your own idea');
+const brief = $('#brief');
+brief.value = exampleBrief;
+brief.oninput = () => { $('#instructions').disabled = !brief.value.trim(); };
+$('#instructions').onclick = () => copyReference(
+  examplePrompt(designFolder(), brief.value.trim()), 'Prompt copied · Paste it in your agent’s chat'
+);
+$('#import-start').onclick = () => $('#import').click();
+$('#learn').onclick = () => $('#help').click();
+$('#copy-example').onclick = async () => {
+  if (await copyReference($('#guide-prompt').textContent, 'Example copied · Paste it in chat')) guide.close();
+};
+$('#clear-search').onclick = () => {
+  search.value = '';
+  search.oninput();
+};
+$('#fit').onclick = () => fit();
+$('#commands kbd').textContent = mod + ' K';
 selection.onclick = () => copy(selected ? selectionInOrder().map(tile => tile.title) : [folder && folder + '/']);
 $('#design-link').onclick = () => copyReference(location.href, 'Design link copied');
 $('#copy').onclick = () => copy();
@@ -3975,10 +4002,10 @@ $('#import').onchange = e => {
   importFiles([...e.target.files]);
   e.target.value = '';
 };
-viewport.ondragover = e => {
+$('#empty').ondragover = viewport.ondragover = e => {
   if (e.dataTransfer.types.includes('Files') && folder !== trash && !galleryView) e.preventDefault();
 };
-viewport.ondrop = e => {
+$('#empty').ondrop = viewport.ondrop = e => {
   e.preventDefault();
   pointer = { x: e.clientX, y: e.clientY };
   if (e.dataTransfer.files.length) importFiles([...e.dataTransfer.files]);

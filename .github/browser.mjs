@@ -426,7 +426,25 @@ async function exercise(page, first, directory) {
   await page.getByLabel('New folder name').fill('Nested');
   await key('Enter');
   await folder('F3/Nested');
-  await page.locator('#import').setInputFiles([
+  console.log('Empty folder and starter prompt');
+  await page.locator('#brief').waitFor();
+  assert.equal(await page.locator('#destination').textContent(), 'assets/F3/Nested/');
+  await click('#learn');
+  await click('#copy-example');
+  const example = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(example, /^Design a Lima weather card.*\r?\nSave .*"assets\/F3\/Nested\/"/);
+  await page.locator('#brief').fill(' ');
+  assert(await page.locator('#instructions').isDisabled());
+  await page.locator('#brief').fill('Draw a kite.');
+  await click('#instructions');
+  const custom = await page.evaluate(() => navigator.clipboard.readText());
+  assert.equal(custom, example.replace(/^Design[^\r\n]+/, 'Draw a kite.'));
+  await page.locator('#search').fill('no results');
+  await click('#clear-search');
+  assert.equal(await page.locator('#brief').inputValue(), 'Draw a kite.');
+  const chooser = page.waitForEvent('filechooser');
+  await click('#import-start');
+  await (await chooser).setFiles([
     {
       name: 'Button.html',
       mimeType: 'text/html',
@@ -581,7 +599,11 @@ async function exercise(page, first, directory) {
   await page.reload();
   await first.waitFor();
   assert.equal(await page.locator('#zoom-reset').innerText(), zoom);
-  for (const w of [320, 390, 560, 768, 1024, 1230, 1440]) {
+  await key('v');
+  await first.locator('.caption').click();
+  await click('#fit');
+  assert.notEqual(await page.locator('#zoom-reset').innerText(), zoom);
+  for (const w of [1920, 1620, 1440, 1360, 1230, 1024, 768, 560, 390, 320]) {
     await page.setViewportSize({ width: w, height: 780 });
     const overlap = await page.evaluate(() => {
       const boxes = [...document.querySelectorAll('header > div:not([popover])')].map(el => el.getBoundingClientRect());

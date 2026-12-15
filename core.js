@@ -47,7 +47,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   };
   const pages = new Map([[base, 'index.html']]);
   for (const name of [
-    'studio.css', 'studio.js', 'workspace.js', 'rendering.js', 'geometry.js', 'comparison.js',
+    'studio.css', 'welcome.svg', 'studio.js', 'workspace.js', 'rendering.js', 'geometry.js', 'comparison.js',
     'context.js', 'notes.js', 'annotations.js', 'portability.js', 'clipboard.js', 'history.js',
     'inspect.js', 'extract.js', 'svg-export.js', 'zip.js'
   ]) pages.set(base + name, name);

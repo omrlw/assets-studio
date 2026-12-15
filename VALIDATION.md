@@ -1,5 +1,15 @@
 # Open Canvas 2.3 validation
 
+## Desktop and first-use checks
+
+Windows x64, Node 26.13.1, 2026-12-15. All 15 Node tests, the Chromium main and review workflows and 49 cold preview checks passed. The main workflow now checks the empty folder, prompt editing, the destination in the clipboard, clearing search, the file chooser and Fit all. The toolbar check uses an active selection at widths from 320 to 1920 pixels. An earlier run timed out waiting for an SVG after undo. The final runs passed with the original sidebar width.
+
+The Windows installer smoke test verified 30 files and the packaged server lifecycle. The installer, first launch, recent folders and active project layouts were rendered offscreen. A separate local harness ran the launcher logic with a temporary project, checked the HTTP response, pressed Stop and checked the recent entry. The account installation, interactive folder picker and drag from Explorer were not exercised.
+
+Both x64 and ARM64 archives for macOS and Linux were inspected on Windows. Checks included the Node binary architecture, Unix execute bits, shell syntax, viewer bytes, license and Mac bundle metadata. The JavaScript from each package served a temporary project using Windows Node. Native execution, desktop dialogs, signing and notarization remain unverified. The native CI smoke test requires the matching host.
+
+Two consecutive three-run server samples used the 27-file benchmark. The original checkout had medians of 120 ms to start, 41.5 ms from save to updated bytes and 67.6 MiB RSS. The desktop changes measured 110 ms, 48.3 ms and 67.2 MiB. Both median idle CPU readings rounded to zero over 1.5 s. The results varied between runs and exclude the launcher and browser. They do not establish a speed improvement.
+
 ## Refinement check
 
 Windows x64, Node 26.13.1, 2026-12-14. A clean temporary copy passed 15 Node tests, Chromium main and review workflows, all 49 cold thumbnail checks and the 29-file Windows installer smoke check. Reference drafts were checked across files, element selections and detail changes.
