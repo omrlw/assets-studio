@@ -1,9 +1,12 @@
 # Verify the embedded installer payload without modifying Start or the account installation.
+param([switch]$Signed)
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $setup = (Resolve-Path 'dist/OpenCanvasSetup.exe').Path
+& "$PSScriptRoot/signpath/verify.ps1" -Path $setup -Signed:$Signed
+& "$PSScriptRoot/signpath/verify.ps1" -Path 'dist/Open Canvas/Open Canvas.exe' -Signed:$Signed
 $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($setup))
 $archive = $assembly.GetManifestResourceStream('canvas.zip')
 $sha = [Security.Cryptography.SHA256]::Create()
