@@ -4,7 +4,7 @@ Choose your system. Each download includes Node.js.
 
 | System | Download |
 | --- | --- |
-| Windows | [Installer for Windows x64](https://github.com/omrlw/open-canvas/releases/download/TAG/OpenCanvasSetup.exe) |
+| Windows | [Open Canvas Windows Setup (x64)](https://github.com/omrlw/open-canvas/releases/download/TAG/OpenCanvasSetup.exe) |
 | macOS | [Apple silicon](https://github.com/omrlw/open-canvas/releases/download/TAG/OpenCanvas-macos-arm64.zip) · [Intel](https://github.com/omrlw/open-canvas/releases/download/TAG/OpenCanvas-macos-x64.zip) |
 | Linux | [x64](https://github.com/omrlw/open-canvas/releases/download/TAG/OpenCanvas-linux-x64.tar.gz) · [ARM64](https://github.com/omrlw/open-canvas/releases/download/TAG/OpenCanvas-linux-arm64.tar.gz) |
 
