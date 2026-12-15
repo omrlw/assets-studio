@@ -4,9 +4,9 @@
 
 Open Canvas is a local design canvas for AI coding agents. Get live HTML and SVG previews, compare designs side by side and point to the exact change you want.
 
-[Download](#download) · [Watch the 32-second demo](https://raw.githubusercontent.com/omrlw/open-canvas/main/.github/media/walkthrough.mp4) · [Quick start](#quick-start) · [Examples](#examples) · [Support](#support)
+[Download](#download) · [Watch the 32-second demo](docs/demo.md) · [Quick start](#quick-start) · [Examples](#examples) · [Support](#support)
 
-[![Open Canvas showing three working weather cards for Lima. Play the demo to see a button selected, changed and tested.](.github/media/canvas.png)](https://raw.githubusercontent.com/omrlw/open-canvas/main/.github/media/walkthrough.mp4)
+[![Open Canvas showing three working weather cards for Lima. Play the demo to see a button selected, changed and tested.](.github/media/canvas.png)](docs/demo.md)
 
 ## Download
 
