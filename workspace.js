@@ -1,4 +1,4 @@
-import { preview } from './rendering.js';
+import { preview, thumbnail } from './rendering.js';
 import { conflicts } from './history.js';
 import { write as writeClipboard } from './clipboard.js';
 
@@ -121,10 +121,10 @@ export function dialog(title) {
   return box;
 }
 
-export function positionPopover(panel, { left, top, bottom, width }) {
+export function positionPopover(panel, { left, top, bottom, width }, align = .5) {
   const below = bottom + 7;
   const w = panel.offsetWidth, h = panel.offsetHeight;
-  panel.style.left = Math.max(6, Math.min(left + width / 2 - w / 2, innerWidth - w - 6)) + 'px';
+  panel.style.left = Math.max(6, Math.min(left + (width - w) * align, innerWidth - w - 6)) + 'px';
   panel.style.top = Math.max(6, below + h < innerHeight ? below : top - h - 7) + 'px';
 }
 
@@ -132,6 +132,21 @@ export function invoke(action, args) {
   if (action instanceof HTMLButtonElement) action.click();
   else action(...args);
 }
+
+function icon(name) {
+  const svg = clone('mark-icon');
+  svg.querySelector('use').setAttribute('href', '#' + name);
+  return svg;
+}
+
+const menuIcons = {
+  'Copy to AI': 'copy-icon', 'Copy source': 'code', 'Copy image': 'image-icon', 'Copy selection': 'copy-icon',
+  'Open in Focus': 'expand', 'Add note': 'note-icon', 'Move to folder': 'folder-input', Duplicate: 'copy-plus',
+  Rename: 'pen-line', 'Copy and export': 'save', 'AI tools': 'square-stack', Review: 'clipboard-list',
+  Layout: 'grid', Compare: 'columns', 'Version history': 'history', 'New folder': 'folder',
+  'Import files': 'upload', 'Export workspace': 'save', 'Import workspace': 'upload',
+  'Edit prompt': 'pen-line', 'Copy as reference': 'copy-icon', 'Create variation': 'square-stack'
+};
 
 export function popupMenu(context, mod) {
   context.ontoggle = e => {
@@ -155,13 +170,16 @@ export function popupMenu(context, mod) {
       const group = Array.isArray(action);
       if (!action || (group && !action.some(Boolean))) continue;
       const button = element('button', label);
-      if (label.endsWith('to Trash')) button.className = 'danger';
+      const danger = label.endsWith('to Trash');
+      if (danger) button.className = 'danger';
+      const name = danger ? 'bin' : Object.hasOwn(menuIcons, label) && menuIcons[label];
+      if (name) button.prepend(icon(name));
       button.role = 'menuitem';
       if (shortcut) button.append(element('kbd', shortcut.replace(/^Ctrl|^Control/, mod).replace('Plus', '+')));
       if (group) {
         button.ariaHasPopup = 'menu';
         button.ariaLabel = label;
-        button.append(element('kbd', '›'));
+        button.append(icon('chevron'));
       }
       button.onclick = () => {
         if (group) return popup(x, y, action, () => popup(x, y, entries, back));
@@ -332,20 +350,19 @@ export function drawMarks(button, label) {
   if (!label) return;
   const marks = element('span', null, 'marks');
   marks.title = label;
-  for (const name of label.split(' ')) {
-    const icon = clone('mark-icon');
-    icon.querySelector('use').setAttribute('href', '#' + name);
-    marks.append(icon);
-  }
+  for (const name of label.split(' ')) marks.append(icon(name));
   button.append(marks);
 }
 
 
 function fileRow(tile, depth) {
   const row = element('button', null, 'tree-file');
-  row.style.paddingLeft = Math.min(96, depth * 13 + 24) + 'px';
+  row.style.paddingLeft = Math.min(96, depth * 17 + 12) + 'px';
   row.title = tile.title;
   row.draggable = true;
+  row.oncontentvisibilityautostatechange = event => {
+    if (!event.skipped) thumbnail(tile);
+  };
   row.ariaPressed = tile.button.ariaPressed;
   row.append(tile.button.querySelector('svg').cloneNode(true), element('span', tile.asset.name));
   drawMarks(row, tile.button.dataset.marks || '');
@@ -374,7 +391,10 @@ export function renderExplorer(container, root, expanded, library, mod) {
       const row = child.row ??= folderRow(path, depth, library, mod);
       const open = expanded.has(path);
       const twist = row.querySelector('.disclosure');
-      if (twist.ariaExpanded !== String(open)) twist.ariaExpanded = open;
+      if (twist.ariaExpanded !== String(open)) {
+        twist.ariaExpanded = open;
+        row.querySelector('use').setAttribute('href', open ? '#folder-open' : '#folder-closed');
+      }
       const label = row.querySelector('small');
       if (label.textContent !== String(files.length)) label.textContent = files.length;
       rows.push(row);
@@ -392,12 +412,14 @@ export function renderSections(container, groups, searching, folderLabel) {
     if (!group.heading) {
       const heading = group.heading = clone('section');
       heading.dataset.path = path;
-      const open = heading.lastElementChild;
+      const open = heading.children[1];
+      heading.lastElementChild.ariaLabel = 'Reorder ' + path;
       open.title = path ? 'Open ' + path : 'Root files';
       open.disabled = !path;
       open.querySelector('span').textContent = folderLabel(path) || 'Root';
     }
     const twist = group.heading.firstElementChild;
+    group.heading.lastElementChild.hidden = !path || searching || groups.length < 2;
     twist.hidden = !path || searching;
     twist.ariaExpanded = !closed;
     twist.ariaLabel = (closed ? 'Expand ' : 'Collapse ') + path;

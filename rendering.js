@@ -22,6 +22,35 @@ export function preview(asset, mode = 'focus') {
   return media;
 }
 
+// Explorer rows can borrow a live document or a finished still, never start another document.
+export async function thumbnail(tile) {
+  const { tree, asset, art } = tile;
+  if (!tree?.isConnected || tree.thumbnail === asset || asset.heavy || asset.format === 'md') return;
+  const media = art.firstElementChild;
+  if (asset.format === 'html' && (!media || media.onload || media.comparisonStill)) return;
+  if (media?.contentWindow && !tile.manual && !tile.flags.size && tile.measuredURL !== asset.url) return;
+  if (!tree.checkVisibility({ contentVisibilityAuto: true })) return;
+  tree.thumbnail = asset;
+  let image;
+  if (asset.format !== 'html') {
+    image = preview(asset, 'image');
+    image.loading = 'lazy';
+    image.draggable = false;
+  } else if (media.localName === 'canvas') {
+    image = document.createElement('canvas');
+    const scale = 64 / Math.max(media.width, media.height);
+    image.width = Math.max(1, Math.round(media.width * scale));
+    image.height = Math.max(1, Math.round(media.height * scale));
+    image.getContext('2d').drawImage(media, 0, 0, image.width, image.height);
+  } else {
+    try {
+      const { still } = await import('./svg-export.js');
+      image = await still(media, 64);
+    } catch { return; }
+  }
+  if (tree.thumbnail === asset) tree.firstElementChild.replaceWith(image);
+}
+
 // Bound both running documents and the work needed to produce missing stills.
 export function adaptiveRenderer(state, { decorate, reportIssue, notify }) {
   const frames = new WeakMap();
@@ -141,8 +170,10 @@ export function adaptiveRenderer(state, { decorate, reportIssue, notify }) {
   }
   function replace(art, media) {
     clearTimeout(art.loadTimer);
-    if (media) art.replaceChildren(media);
-    else if (art.firstChild) art.replaceChildren();
+    if (media) {
+      art.replaceChildren(media);
+      if (media.asset) thumbnail(art.parentElement);
+    } else if (art.firstChild) art.replaceChildren();
   }
   function release(art) {
     cancel(art);
@@ -182,6 +213,7 @@ export function adaptiveRenderer(state, { decorate, reportIssue, notify }) {
     const view = state();
     configure(this, view);
     decorate(tile, true);
+    if (!view.stage) thumbnail(tile);
   }
   function render(art, view, live = false) {
     const tile = art.parentElement;

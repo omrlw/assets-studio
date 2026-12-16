@@ -4,34 +4,55 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Open Canvas</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%231166ef' d='M1 9 16 1 31 9 16 17Z'/%3E%3Cpath fill='%23409bff' d='M1 13.5 16 21l15-7.5V17L16 25 1 17Z'/%3E%3Cpath fill='%2381ceff' d='M1 21 16 28l15-7v4l-15 7L1 25Z'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%222.8%22%3E%3Cpath%20fill%3D%22%231468F5%22%20d%3D%22M1.9%206.5%2011.2%201.7Q12%201.3%2012.8%201.7L22.1%206.5Q23.6%207.3%2022.1%208.1L12.8%2012.9Q12%2013.3%2011.2%2012.9L1.9%208.1Q.4%207.3%201.9%206.5Z%22%20%2F%3E%20%3Cpath%20stroke%3D%22%2356A6FF%22%20d%3D%22m2.7%2012%209.3%204.8%209.3-4.8%22%20%2F%3E%20%3Cpath%20stroke%3D%22%2396D8FF%22%20d%3D%22m2.7%2016.8%209.3%204.8%209.3-4.8%22%20%2F%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="studio.css">
   <script src="studio.js" type="module"></script>
 </head>
 <body>
   <svg hidden aria-hidden="true">
-    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
     <symbol id="favorite" viewBox="0 0 24 24"><path d="m12 3 2.8 5.9 6.5 1-4.7 4.6 1.1 6.5-5.7-3-5.7 3 1.1-6.5-4.7-4.6 6.5-1Z"/></symbol>
     <symbol id="approved" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
     <symbol id="locked" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="image-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-4 3 2 4-5 5 5"/></symbol>
     <symbol id="free-layout" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="7" rx="1.5"/><rect x="15" y="6" width="6" height="8" rx="1.5"/><rect x="6" y="14" width="6" height="7" rx="1.5"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
     <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21C9 18.5 2 14 2 8.5A5.5 5.5 0 0 1 12 5.3a5.5 5.5 0 0 1 10 3.2C22 14 15 18.5 12 21Z"/></symbol>
-    <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
-    <symbol id="bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13m-9 4v7m4-7v7"/></symbol>
-    <symbol id="note-icon" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10l-6 6H6a2 2 0 0 1-2-2ZM14 21v-6h6M8 8h8m-8 4h5"/></symbol>
-    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
-    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
-    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-13-4 16"/></symbol>
-    <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
-    <symbol id="vector" viewBox="0 0 24 24"><path d="m3 3 14 4 2 8-4 4-8-2ZM3 3l7 7m3 10 7-7"/><circle cx="11.5" cy="11.5" r="2"/></symbol>
+    <symbol id="copy-icon" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="bin" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="note-icon" viewBox="0 0 24 24"><path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/></symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></symbol>
+    <symbol id="save" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="vector" viewBox="0 0 24 24"><path d="m18 13-.654-4.736a4 4 0 0 0-2.756-3.266l-9.163-2.9a2 2 0 0 0-2.017.493l-.82.819a2 2 0 0 0-.492 2.017l2.9 9.163a4 4 0 0 0 3.266 2.756L13 18"/><path d="M18.648 12.352a1.205 1.205 0 0 1 1.704 0l1.296 1.296a1.205 1.205 0 0 1 0 1.704l-6.296 6.296a1.205 1.205 0 0 1-1.704 0l-1.296-1.296a1.205 1.205 0 0 1 0-1.704z"/><path d="m3 3 6.586 6.586"/><circle cx="11" cy="11" r="2"/></symbol>
+    <symbol id="mark" viewBox="0 0 24 24"><path fill="#1468F5" d="M1.9 6.5 11.2 1.7Q12 1.3 12.8 1.7L22.1 6.5Q23.6 7.3 22.1 8.1L12.8 12.9Q12 13.3 11.2 12.9L1.9 8.1Q.4 7.3 1.9 6.5Z" /> <path stroke="#56A6FF" d="m2.7 12 9.3 4.8 9.3-4.8" /> <path stroke="#96D8FF" d="m2.7 16.8 9.3 4.8 9.3-4.8" /></symbol>
+    <symbol id="panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+    <symbol id="folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="folder-closed" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M2 10h20"/></symbol>
+    <symbol id="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+    <symbol id="grid-2x2" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="grip-vertical" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+    <symbol id="ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+    <symbol id="pen-line" viewBox="0 0 24 24"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+    <symbol id="copy-plus" viewBox="0 0 24 24"><line x1="15" x2="15" y1="12" y2="18"/><line x1="12" x2="18" y1="15" y2="15"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="folder-input" viewBox="0 0 24 24"><path d="M2 13h8"/><path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="m7 16 3-3-3-3"/></symbol>
+    <symbol id="square-stack" viewBox="0 0 24 24"><path d="M4 10c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2"/><path d="M10 16c-1.1 0-2-.9-2-2v-4c0-1.1.9-2 2-2h4c1.1 0 2 .9 2 2"/><rect width="8" height="8" x="14" y="14" rx="2"/></symbol>
+    <symbol id="clipboard-list" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol>
+    <symbol id="circle-question-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol>
+    <symbol id="columns" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l4 2"/></symbol>
   </svg>
   <template id="mark-icon"><svg aria-hidden="true"><use/></svg></template>
   <template id="asset">
     <div class="tile">
       <button class="caption" aria-pressed="false"><svg aria-hidden="true"><use/></svg><span></span><small></small></button>
       <div class="art"></div>
+      <button class="more" aria-label="File actions" aria-haspopup="menu" title="File actions"><svg aria-hidden="true"><use href="#ellipsis"/></svg></button>
     </div>
   </template>
   <template id="version">
@@ -73,11 +94,12 @@
     <div class="section-heading">
       <button><svg class="chevron"><use href="#chevron"/></svg></button>
       <button><span></span><small></small></button>
+      <button class="grip" title="Drag or use ↑ and ↓ to reorder"><svg aria-hidden="true"><use href="#grip-vertical"/></svg></button>
     </div>
   </template>
   <template id="collection">
     <div class="collection">
-      <button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2.5 3H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span></span><small></small></button>
+      <button aria-pressed="false"><svg aria-hidden="true"><use href="#folder-closed"/></svg><span></span><small></small></button>
       <button class="copy-path"><svg aria-hidden="true"><use href="#copy-icon"/></svg></button>
       <button class="disclosure"><svg><use href="#chevron"/></svg></button>
       <button class="remove-folder"><svg aria-hidden="true"><use href="#bin"/></svg></button>
@@ -86,28 +108,25 @@
   <main data-tool="cursor">
     <aside id="sidebar" class="panel" aria-label="Asset library">
       <div class="brand">
-        <svg viewBox="0 0 32 32" aria-hidden="true">
-          <path fill="#1166ef" d="M14.4 1.6a3.6 3.6 0 0 1 3.2 0l12.1 6.1a1.45 1.45 0 0 1 0 2.6l-12.1 6.1a3.6 3.6 0 0 1-3.2 0L2.3 10.3a1.45 1.45 0 0 1 0-2.6Z"/>
-          <path fill="#409bff" d="m1.5 14 12.9 6.5a3.6 3.6 0 0 0 3.2 0L30.5 14v2.5q0 1.1-1.1 1.65l-11.8 5.9a3.6 3.6 0 0 1-3.2 0l-11.8-5.9q-1.1-.55-1.1-1.65Z"/>
-          <path fill="#81ceff" d="m1.5 21 12.9 6.5a3.6 3.6 0 0 0 3.2 0L30.5 21v2.5q0 1.1-1.1 1.65l-11.8 5.9a3.6 3.6 0 0 1-3.2 0l-11.8-5.9q-1.1-.55-1.1-1.65Z"/>
-        </svg>
-        <h1>Open Canvas</h1>
+        <svg aria-hidden="true"><use href="#mark"/></svg><h1>Open Canvas</h1>
+        <button id="collapse" title="Collapse explorer" aria-label="Collapse explorer" aria-controls="sidebar"><svg aria-hidden="true"><use href="#panel-left"/></svg></button>
       </div>
       <label class="search">
-        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
-        <input id="search" type="search" title="Search assets (/)" aria-label="Search assets" placeholder="Search assets" autocomplete="off" aria-keyshortcuts="/">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        <input id="search" type="search" title="Search assets (/)" aria-label="Search assets" placeholder="Search files" autocomplete="off" aria-keyshortcuts="/">
         <kbd>/</kbd>
       </label>
       <nav aria-label="Collections">
-        <button data-folder="" aria-pressed="true" title="All assets · Drop here to move to Root"><svg><use href="#grid"/></svg>All assets<small>0</small></button>
+        <button data-folder="" aria-pressed="true" title="All assets · Drop here to move to Root"><svg><use href="#grid"/></svg>All files<small>0</small></button>
         <button id="notes-manager" aria-controls="review" aria-expanded="false"><svg><use href="#note-icon"/></svg>Notes<small>0</small></button>
         <h2>Folders<button id="new-folder" aria-keyshortcuts="Control+Shift+N" title="New folder (Ctrl+Shift+N)" aria-label="New folder">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+          <svg aria-hidden="true"><use href="#plus"/></svg>
         </button></h2>
         <div id="draft" class="collection"></div>
         <div id="folders"></div>
-        <button data-folder=".trash" aria-pressed="false"><svg aria-hidden="true"><use href="#bin"/></svg>Trash</button>
+        <button data-folder=".trash" aria-pressed="false"><svg aria-hidden="true"><use href="#bin"/></svg>Trash<small></small></button>
         <button id="empty-trash" hidden disabled>Empty trash</button>
+        <button id="import-files"><svg aria-hidden="true"><use href="#upload"/></svg>Import files</button>
       </nav>
       <section id="review" hidden aria-label="Notes manager">
         <h2><button id="close-review" title="Back to assets" aria-label="Back to assets"><svg viewBox="0 0 24 24"><path d="m11 5-7 7 7 7M4 12h16"/></svg>Notes</button></h2>
@@ -121,107 +140,86 @@
         <div class="row"><button id="preview-notes">Preview</button><button id="copy-notes">Copy open notes to AI</button></div>
       </section>
       <div class="status">
-        <span id="connection" role="status">Connecting…</span>
-        <button id="support" title="Support Open Canvas" aria-label="Support Open Canvas" popovertarget="support-links">
-          <svg aria-hidden="true"><use href="#heart"/></svg>
-        </button>
-        <div id="support-links" class="panel" popover role="group" aria-labelledby="support-title">
-          <h2 id="support-title">Support Open Canvas</h2>
-          <a href="https://github.com/sponsors/omrlw" target="_blank" rel="noopener noreferrer">
-            <svg aria-hidden="true"><use href="#heart"/></svg>GitHub Sponsors
-          </a>
-          <a href="https://ko-fi.com/omrlw" target="_blank" rel="noopener noreferrer">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 9h1.5a3 3 0 0 1 0 6H17M6 3v2m4-2v2m4-2v2"/></svg>Ko-fi
-          </a>
-        </div>
-        <button id="help" title="Quick guide" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 5 2.3c-1.3 1-2 1.1-2 2.7m0 3v.1"/></svg><span>Guide</span></button>
+        <button id="help" title="Quick guide" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#circle-question-mark"/></svg>Help &amp; shortcuts</button>
+        <button id="background" title="Canvas settings" aria-label="Canvas settings" popovertarget="backgrounds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></button>
       </div>
     </aside>
-    <header>
-      <div class="location">
-        <div class="panel navigation" role="group" aria-label="View">
-          <button aria-label="Toggle sidebar" id="menu" aria-controls="sidebar" aria-expanded="true" title="Toggle sidebar">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/><path d="m16.5 9-3 3 3 3"/></svg>
-          </button>
-          <button id="preview" disabled title="Focus (F)" aria-label="Focus" aria-keyshortcuts="F"><svg aria-hidden="true"><use href="#expand"/></svg></button>
-          <button id="layout" aria-controls="gallery" aria-label="Group by folder" title="Grouped · Switch to free layout" aria-pressed="true" disabled><svg aria-hidden="true"><use href="#grid"/></svg></button>
-          <button id="playback" aria-pressed="false" aria-controls="gallery" title="Pause live previews in Canvas" disabled>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path class="pause" d="M8 5.5v13m8-13v13"/>
-              <path class="play" d="M7 5.7a1 1 0 0 1 1.5-.87l11 6.3a1 1 0 0 1 0 1.74l-11 6.3A1 1 0 0 1 7 18.3Z"/>
-            </svg>
-          </button>
-          <div id="devices">
-            <select id="device" aria-label="Viewport width" title="Viewport width">
-              <option value="0">Auto</option>
-              <option value="1440">Desktop · 1440</option>
-              <option value="768">Tablet · 768</option>
-              <option value="390">Mobile · 390</option>
-              <option value="custom">Custom</option>
-            </select>
-            <input id="custom-width" type="number" min="160" max="4096" value="1024" aria-label="Custom width in pixels" hidden>
-          </div>
+    <button id="scrim" aria-label="Close explorer" tabindex="-1"></button>
+    <div class="bar">
+      <header>
+        <div class="panel navigation" role="group" aria-label="Project">
+          <button id="menu" aria-controls="sidebar" aria-expanded="true" title="Toggle explorer" aria-label="Toggle explorer"><svg aria-hidden="true"><use href="#mark"/></svg><svg aria-hidden="true"><use href="#panel-left"/></svg></button>
+          <button id="project" popovertarget="project-list" title="Project actions"><svg aria-hidden="true"><use href="#folder"/></svg><span>Assets</span><svg aria-hidden="true"><use href="#chevron-down"/></svg></button>
+          <button id="back" title="Back to canvas (Esc)" aria-label="Back to canvas"><svg viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span>Back to canvas</span></button>
         </div>
-        <div class="panel file-tools">
-          <div id="stepper" hidden>
-            <button id="prev" title="Previous asset (←)"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-            <button id="next" title="Next asset (→)"><svg><use href="#chevron"/></svg></button>
-          </div>
-          <button id="selection" aria-keyshortcuts="Control+Shift+C" title="Copy path" disabled><span aria-live="polite"><bdi></bdi></span>
-            <svg><use href="#copy-icon"/></svg>
-          </button>
-          <button id="design-link" title="Copy design link" aria-label="Copy design link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-6 1 4-4a4 4 0 0 1 6 6l-3 3m-7-6-4 4a4 4 0 0 0 6 6l3-3"/></svg></button>
+        <div class="panel tools" role="group" aria-label="Canvas tools">
+          <button id="cursor" aria-pressed="true" aria-label="Cursor" title="Cursor (V) · Click, type and scroll in the design" aria-keyshortcuts="V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z"/></svg><span>Cursor</span><kbd>V</kbd></button>
+          <button id="select" aria-pressed="false" aria-label="Select" title="Select (S) · Inspect an element or drag a region" aria-keyshortcuts="S"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z"/><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h2"/><path d="M14 3h1"/><path d="M3 9v1"/><path d="M21 9v2"/><path d="M3 14v1"/></svg><span>Select</span><kbd>S</kbd></button>
+          <button id="hand" aria-keyshortcuts="H" title="Hand (H) · Pan with the middle mouse button" aria-label="Hand" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><span>Hand</span><kbd>H</kbd></button>
+          <button id="note" title="Notes (N) · Click a target or drag a region" aria-label="Notes" aria-pressed="false" aria-keyshortcuts="N" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#note-icon"/></svg><span>Note</span><kbd>N</kbd></button>
+          <button id="preview" disabled title="Focus (F)" aria-label="Focus" aria-keyshortcuts="F"><svg aria-hidden="true"><use href="#expand"/></svg><span>Focus</span><kbd>F</kbd></button>
+        </div>
+        <div class="panel actions" role="group" aria-label="Selection">
           <button id="restore" title="Restore selection" hidden>
             <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/></svg><span>Restore</span>
           </button>
+          <button id="arrange" title="Align and distribute" aria-label="Align and distribute" hidden><svg viewBox="0 0 24 24"><path d="M3 3v18M7 6h13v4H7zM7 14h9v4H7z"/></svg></button>
+          <button id="formats" title="Export" aria-label="Export" popovertarget="formats-list" disabled><svg aria-hidden="true"><use href="#save"/></svg><span>Export</span><svg aria-hidden="true"><use href="#chevron-down"/></svg></button>
+          <button id="compare" aria-keyshortcuts="C" title="Compare selected designs (C)" aria-label="Compare" hidden><svg aria-hidden="true"><use href="#columns"/></svg><span>Compare</span><kbd>C</kbd></button>
+          <button id="copy-ai" aria-label="Copy to AI" disabled title="Copy a prompt for your chat"><svg aria-hidden="true"><use href="#copy-icon"/></svg><span>Copy to AI</span></button>
+          <button id="ai-tools" disabled aria-controls="context" aria-haspopup="menu" title="AI tools" aria-label="AI tools"><svg aria-hidden="true"><use href="#chevron-down"/></svg></button>
+          <button id="clear" title="Clear selection" aria-label="Clear selection"><svg aria-hidden="true"><use href="#close"/></svg></button>
         </div>
+      </header>
+    </div>
+    <div id="project-list" class="panel" popover>
+      <button id="selection" aria-keyshortcuts="Control+Shift+C" title="Copy path" disabled><span aria-live="polite"><bdi></bdi></span>
+        <svg><use href="#copy-icon"/></svg>
+      </button>
+      <button id="browse"><svg aria-hidden="true"><use href="#panel-left"/></svg>Browse files</button>
+      <button id="add-folder"><svg aria-hidden="true"><use href="#folder"/></svg>New folder</button>
+      <button id="add-files"><svg aria-hidden="true"><use href="#upload"/></svg>Import files</button>
+      <button id="load-workspace"><svg aria-hidden="true"><use href="#grid"/></svg>Import workspace</button>
+      <button id="project-help"><svg aria-hidden="true"><use href="#circle-question-mark"/></svg>Help &amp; shortcuts</button>
+    </div>
+    <div id="backgrounds" class="panel" role="group" aria-label="Canvas settings" popover>
+      <h2>Canvas background</h2>
+      <label><input type="radio" name="background" value="light" checked>Light</label>
+      <label><input type="radio" name="background" value="dark">Dark</label>
+      <label><input type="radio" name="background" value="transparent">Transparency grid</label>
+      <hr>
+      <button id="support" title="Support Open Canvas" aria-label="Support Open Canvas" popovertarget="support-links">
+        <svg aria-hidden="true"><use href="#heart"/></svg>Support Open Canvas
+      </button>
+      <div id="support-links" class="panel" popover role="group" aria-labelledby="support-title">
+        <h2 id="support-title">Support Open Canvas</h2>
+        <a href="https://github.com/sponsors/omrlw" target="_blank" rel="noopener noreferrer">
+          <svg aria-hidden="true"><use href="#heart"/></svg>GitHub Sponsors
+        </a>
+        <a href="https://ko-fi.com/omrlw" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h14v6a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 9h1.5a3 3 0 0 1 0 6H17M6 3v2m4-2v2m4-2v2"/></svg>Ko-fi
+        </a>
       </div>
-      <div class="panel tools" role="group" aria-label="Canvas tools">
-        <button id="cursor" aria-pressed="true" aria-label="Cursor" title="Cursor (V) · Click, type and scroll in the design" aria-keyshortcuts="V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16 10-7 1-4 7Z" fill="currentColor"/></svg></button>
-        <button id="select" aria-pressed="false" aria-label="Select" title="Select (S) · Inspect an element or drag a region" aria-keyshortcuts="S"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 4"/><path d="M9 9h6v6H9Z"/></svg></button>
-        <button id="hand" aria-keyshortcuts="H" title="Hand (H) · Pan with the middle mouse button" aria-label="Hand" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 13V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-5-2-6.5-4.5L2 12a1.6 1.6 0 0 1 2.5-1.9Z"/></svg></button>
-        <button id="note" title="Notes (N) · Click a target or drag a region" aria-label="Notes" aria-pressed="false" aria-keyshortcuts="N" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#note-icon"/></svg></button>
-        <hr>
-        <button id="zoom-out" aria-keyshortcuts="Control+-" title="Zoom out (Ctrl+−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-        <button id="zoom-reset" title="Reset zoom (Ctrl+0)">100%</button>
-        <button id="zoom-in" aria-keyshortcuts="Control+Plus" title="Zoom in (Ctrl++)"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
-        <button id="background" title="Canvas background" aria-label="Canvas background" popovertarget="backgrounds"></button>
+    </div>
+    <div id="formats-list" class="panel" popover>
+      <h2>Copy or download</h2>
+      <button id="copy" disabled aria-label="Copy"><svg aria-hidden="true"><use href="#copy-icon"/></svg><span>Copy source</span></button>
+      <button id="download-all"><svg aria-hidden="true"><use href="#save"/></svg>Download visible files</button>
+      <button id="download" aria-keyshortcuts="Control+Shift+D" title="Download original" aria-label="Download original" disabled>
+        <svg aria-hidden="true"><use href="#save"/></svg><span>Download</span>
+      </button>
+      <button id="design-link" title="Copy design link" aria-label="Copy design link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-6 1 4-4a4 4 0 0 1 6 6l-3 3m-7-6-4 4a4 4 0 0 0 6 6l3-3"/></svg>Copy design link</button>
+      <div data-format="svg">
+        <button title="Copy SVG"><svg><use href="#vector"/></svg>SVG</button>
+        <button id="export" title="Preview SVG options" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button class="save" title="Download SVG"><svg><use href="#save"/></svg></button>
       </div>
-      <div class="panel actions" role="group" aria-label="Selection">
-        <button id="compare" aria-keyshortcuts="C" title="Compare selected designs (C)" aria-label="Compare" hidden><svg viewBox="0 0 24 24"><rect x="2" y="4" width="8" height="16" rx="2"/><rect x="14" y="4" width="8" height="16" rx="2"/></svg></button>
-        <button id="arrange" title="Align and distribute" aria-label="Align and distribute" hidden><svg viewBox="0 0 24 24"><path d="M3 3v18M7 6h13v4H7zM7 14h9v4H7z"/></svg></button>
-        <button id="copy-ai" aria-label="Copy to AI" disabled title="Copy a prompt for your chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h7m8 10v3a2 2 0 0 1-2 2h-9l-6 4V5Z"/><path d="m8 9 3 3-3 3m10-13 1.3 3.7L23 7l-3.7 1.3L18 12l-1.3-3.7L13 7l3.7-1.3Z"/></svg>Copy to AI</button>
-        <button id="ai-tools" disabled aria-controls="context" aria-haspopup="menu" title="AI tools" aria-label="AI tools">
-          <svg><use href="#chevron"/></svg>
-        </button>
-        <button id="copy" disabled title="Copy original source" aria-label="Copy">
-          <svg><use href="#copy-icon"/></svg>Copy
-        </button>
-        <button id="formats" disabled title="More formats" aria-label="More formats" popovertarget="formats-list">
-          <svg><use href="#chevron"/></svg>
-        </button>
-        <button id="download" aria-keyshortcuts="Control+Shift+D" title="Download original" aria-label="Download original" disabled>
-          <svg aria-hidden="true"><use href="#save"/></svg><span>Download</span>
-        </button>
+      <div data-format="png">
+        <button title="Copy PNG"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 5-6 4 5"/></svg>PNG</button>
+        <button class="save" title="Download PNG"><svg><use href="#save"/></svg></button>
       </div>
-      <div id="backgrounds" class="panel" role="group" aria-label="Canvas background" popover>
-        <label><input type="radio" name="background" value="light" checked>Light</label>
-        <label><input type="radio" name="background" value="dark">Dark</label>
-        <label><input type="radio" name="background" value="transparent">Transparency grid</label>
-      </div>
-      <div id="formats-list" class="panel" popover>
-        <h2>Copy or download</h2>
-        <div data-format="svg">
-          <button title="Copy SVG"><svg><use href="#vector"/></svg>SVG</button>
-          <button id="export" title="Preview SVG options" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
-          <button class="save" title="Download SVG"><svg><use href="#save"/></svg></button>
-        </div>
-        <div data-format="png">
-          <button title="Copy PNG"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m4 18 5-5 3 3 5-6 4 5"/></svg>PNG</button>
-          <button class="save" title="Download PNG"><svg><use href="#save"/></svg></button>
-        </div>
-      </div>
-    </header>
+      <button id="export-workspace"><svg aria-hidden="true"><use href="#grid"/></svg>Export workspace</button>
+    </div>
     <section id="deleted-folders" aria-label="Deleted folders" hidden></section>
     <div id="viewport" tabindex="0" role="region" aria-label="Design gallery">
       <div id="canvas">
@@ -243,7 +241,7 @@
           </div>
         </div>
         <div class="alternatives">
-          <button id="import-start"><svg aria-hidden="true"><use href="#save"/></svg>Import files</button>
+          <button id="import-start"><svg aria-hidden="true"><use href="#upload"/></svg>Import files</button>
           <button id="learn">How it works <span aria-hidden="true">→</span></button>
         </div>
       </div>
@@ -252,12 +250,43 @@
     <div id="outline" hidden aria-hidden="true"></div>
     <div id="hover-box" hidden aria-hidden="true"></div>
 
-    <div id="comparison-tools" class="panel">
-      <select id="comparison" aria-label="Comparison layout"><option>Grid</option><option>Side by side</option><option>Switch</option><option>Before / After</option><option>Slider</option><option>Opacity</option><option>Difference</option></select>
-      <button id="sync-scroll" aria-pressed="true" title="Synchronize page scrolling" hidden>Sync</button>
-      <input id="blend" type="range" aria-label="Comparison divider or opacity" value="50" hidden>
-      <button id="flip">Swap</button>
-      <button id="recover" hidden>Versions</button>
+    <div class="bottom">
+      <div class="sync">
+        <span id="connection" role="status">Connecting…</span>
+        <button id="playback" aria-pressed="false" aria-controls="gallery" title="Pause live previews in Canvas" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></svg><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3-2l12 7a2 2 0 0 1 0 4L8 21a2 2 0 0 1-3-2Z"/></svg>
+        </button>
+      </div>
+      <div id="comparison-tools" class="panel">
+        <select id="comparison" aria-label="Comparison layout"><option>Grid</option><option>Side by side</option><option>Switch</option><option>Before / After</option><option>Slider</option><option>Opacity</option><option>Difference</option></select>
+        <button id="sync-scroll" aria-pressed="true" title="Synchronize page scrolling" hidden>Sync</button>
+        <input id="blend" type="range" aria-label="Comparison divider or opacity" value="50" hidden>
+        <button id="flip">Swap</button>
+        <button id="recover" hidden>Versions</button>
+      </div>
+      <div class="panel controls" role="group" aria-label="View">
+        <div id="stepper" hidden>
+          <button id="prev" title="Previous asset (←)"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+          <button id="next" title="Next asset (→)"><svg><use href="#chevron"/></svg></button>
+        </div>
+        <div id="devices">
+          <select id="device" aria-label="Viewport width" title="Viewport width">
+            <option value="0">Auto</option>
+            <option value="1440">Desktop · 1440</option>
+            <option value="768">Tablet · 768</option>
+            <option value="390">Mobile · 390</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input id="custom-width" type="number" min="160" max="4096" value="1024" aria-label="Custom width in pixels" hidden>
+        </div>
+        <button id="layout" aria-controls="gallery" aria-label="Group by folder" title="Grouped · Switch to free layout" aria-pressed="true" disabled><svg aria-hidden="true"><use href="#grid-2x2"/></svg><span>Grouped</span></button>
+        <hr>
+        <button id="zoom-out" aria-keyshortcuts="Control+-" title="Zoom out (Ctrl+−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="zoom-reset" title="Reset zoom (Ctrl+0)">100%</button>
+        <button id="zoom-in" aria-keyshortcuts="Control+Plus" title="Zoom in (Ctrl++)"><svg aria-hidden="true"><use href="#plus"/></svg></button>
+        <hr>
+        <button id="fit" title="Fit to canvas" aria-label="Fit to canvas"><svg aria-hidden="true"><use href="#maximize"/></svg></button>
+      </div>
     </div>
     <div id="context" class="panel" role="menu" popover></div>
     <input hidden type="file" multiple id="import" accept=".svg,.html,.png,.jpeg,.jpg,.webp,.md,.txt">
@@ -268,13 +297,13 @@
     <dialog class="stage" aria-label="Presentation" autofocus>
       <div class="screen"></div>
       <form class="panel" method="dialog">
-        <button value="ArrowLeft" aria-label="Previous design" title="Previous design">‹</button>
+        <button value="ArrowLeft" aria-label="Previous design" title="Previous design"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
         <span aria-live="polite"></span>
-        <button value="ArrowRight" aria-label="Next design" title="Next design">›</button>
-        <button value="#f9fafb">Light</button>
+        <button value="ArrowRight" aria-label="Next design" title="Next design"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+        <button value="#f5f6f8">Light</button>
         <button value="#1b1d22">Dark</button>
-        <input type="color" value="#f9fafb" aria-label="Custom background">
-        <button value="fullscreen" aria-label="Fullscreen" title="Fullscreen">⛶</button>
+        <input type="color" value="#f5f6f8" aria-label="Custom background">
+        <button value="fullscreen" aria-label="Fullscreen" title="Fullscreen"><svg aria-hidden="true"><use href="#maximize"/></svg></button>
         <button>Exit</button>
       </form>
     </dialog>
@@ -291,7 +320,7 @@
       <li><strong>Ask for a change.</strong> Press S, select an element, then choose <b>Copy to AI</b> and paste in chat.</li>
     </ol>
     <details><summary>Organize and review designs</summary>
-    <p>Drag a title to move a design. Use the grid beside Pause to group by folder. Drop a title on a folder to move its file.</p>
+    <p>Drag a title to move a design. Use the layout control beside zoom to group by folder. Drop a title on a folder to move its file.</p>
     <p>Shift-click titles and press C to compare. Press N to comment. Use the arrow beside Copy to AI to edit a prompt or reuse a reference. Right-click or hold a title for file and review actions.</p>
     <p>Open trusted designs only. Scripts run automatically.</p>
     </details>

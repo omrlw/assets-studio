@@ -48,7 +48,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   };
   const pages = new Map([[base, 'index.html']]);
   for (const name of [
-    'studio.css', 'welcome.svg', 'studio.js', 'workspace.js', 'rendering.js', 'geometry.js',
+    'studio.css', 'inter.woff2', 'welcome.svg', 'studio.js', 'workspace.js', 'rendering.js', 'geometry.js',
     'context.js', 'notes.js', 'annotations.js', 'portability.js', 'clipboard.js', 'history.js',
     'inspect.js', 'svg-export.js', 'zip.js'
   ]) pages.set(base + name, name);
@@ -731,7 +731,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   const ready = flush(true).finally(firstPage.resolve);
 
   const appPolicy =
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
   const assetPolicy =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
   const staticPolicy = 'sandbox; ' + assetPolicy;
@@ -922,7 +922,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
       }
       const page = pages.get(path);
       if (page) {
-        res.setHeader('Content-Type', mime[extname(page).slice(1)] + '; charset=utf-8');
+        res.setHeader('Content-Type', page === 'inter.woff2' ? 'font/woff2' : mime[extname(page).slice(1)] + '; charset=utf-8');
         res.setHeader('Content-Security-Policy', appPolicy);
         return await pipeline(fs.createReadStream(join(import.meta.dirname, page)), res);
       }

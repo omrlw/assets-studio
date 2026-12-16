@@ -284,7 +284,7 @@ function visible(canvas) {
   return false;
 }
 
-async function still(frame, limit, signal) {
+export async function still(frame, limit, signal) {
   if (frame.onload) await frameEvent(frame, 'load', signal);
   const width = frame.clientWidth, height = frame.clientHeight;
   if (!width || !height) throw Error('Missing viewport');

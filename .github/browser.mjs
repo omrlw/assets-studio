@@ -237,11 +237,26 @@ async function exercise(page, first, directory) {
   const preview = page.locator('#preview');
   assert.equal(await page.locator('#selection span').textContent(), 'assets/');
   for (const id of ['copy-ai', 'copy', 'download', 'preview']) assert(await page.locator('#' + id).isDisabled());
+  assert(await page.evaluate(() => document.fonts.check('500 13px Inter')));
+  await click('#formats');
+  assert(await page.locator('#download-all').isVisible());
+  await key('Escape');
+  await click('#collapse');
+  await click('#menu');
+  const headings = page.locator('.section-heading');
+  await headings.first().locator('.grip').press('ArrowDown');
+  assert.equal(await headings.first().getAttribute('data-path'), 'F1');
+  await key('Control+z');
+  await page.locator('.section-heading[data-path="F0"]:first-child').waitFor();
   const tools = page.locator('.tools');
   const beforeSelection = await tools.boundingBox();
   await first.locator('.caption').click();
   assert.deepEqual(await tools.boundingBox(), beforeSelection);
   assert.equal(await preview.getAttribute('aria-label'), 'Focus');
+  await click('#formats');
+  assert(await page.locator('#download').isVisible());
+  assert(await page.locator('#download-all').isHidden());
+  await key('Escape');
   await click('#copy-ai');
   assert.equal((await page.evaluate(() => navigator.clipboard.readText())).replaceAll('\r', '').trim(), 'In "assets/F0/0.html"\n\nTask:');
   await click('#ai-tools');
@@ -698,9 +713,11 @@ async function exercise(page, first, directory) {
   for (const w of [1920, 1620, 1440, 1360, 1341, 1280, 1024, 768, 560, 390, 320]) {
     await page.setViewportSize({ width: w, height: 780 });
     const toolbar = await tools.boundingBox();
-    if (w >= 1280) assert(Math.abs(toolbar.x + toolbar.width / 2 - w / 2) < 1, 'Toolbar off center at ' + w);
+    const bar = await page.locator('header').boundingBox();
+    if (w >= 768) assert(Math.abs(toolbar.x + toolbar.width / 2 - bar.x - bar.width / 2) < 1, 'Toolbar off center at ' + w);
     const overlap = await page.evaluate(() => {
-      const boxes = [...document.querySelectorAll('#sidebar:not([hidden]), header .panel:not([popover])')].map(el => el.getBoundingClientRect());
+      const boxes = [...document.querySelectorAll('#sidebar:not([hidden]), header .panel, .bottom > *')]
+        .filter(el => el.offsetWidth).map(el => el.getBoundingClientRect());
       return boxes.some(
         (b, i) =>
           b.right > innerWidth + 1 ||
