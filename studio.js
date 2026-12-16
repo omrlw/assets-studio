@@ -3,7 +3,7 @@ import { editNote, renderNote } from './notes.js';
 import { undo, redo, record, replayOperation, recordFiles, mutate, writeBatch } from './history.js';
 import * as clipboard from './clipboard.js';
 import * as prompts from './context.js';
-import { $, clone, controls, notify, flushConflicts, copyReference, element, button, dialog, popupMenu, positionPopover,
+import { $, clone, controls, notify, flushConflicts, copyReference, element, button, dialog, invoke, popupMenu, positionPopover,
   arrangeGallery, syncReading, presentation, historyPanel, renderExplorer, renderSections, drawMarks } from './workspace.js';
 import { adaptiveRenderer, artSize, sourceText } from './rendering.js';
 import { caption as captionHeight, gap, clearance, bounds, overlaps, settle, placement, snap, pack, bottom, spatialIndex } from './geometry.js';
@@ -71,12 +71,15 @@ const folderLabel = path => path.split('/').map(part =>
 ).join(' / ');
 const isNote = tile => tile?.asset.format === 'md';
 const isDesign = tile => !isNote(tile);
+const movable = tile => !tile.flags.position;
 
 const toolButtons = [...document.querySelectorAll('.tools button[aria-keyshortcuts]')];
-const shortcuts = new Map([...toolButtons, preview, compareButton].map(b => [b.ariaKeyShortcuts, b]));
+const shortcuts = new Map();
+for (const button of document.querySelectorAll('button[aria-keyshortcuts]')) shortcuts.set(button.ariaKeyShortcuts, button);
 const inFocus = () => !!stage && !stage.items;
 const isHand = () => space || main.dataset.tool === 'hand';
-const extendsSelection = e => e.ctrlKey || e.metaKey || e.shiftKey;
+const commandKey = e => e.ctrlKey || e.metaKey;
+const extendsSelection = e => commandKey(e) || e.shiftKey;
 const picking = () => !space && !drag?.middle && (main.dataset.tool === 'select' || main.dataset.tool === 'note');
 const frameWindow = (tile = selected) => tile?.art.firstElementChild?.contentWindow;
 let inspector;
@@ -174,6 +177,9 @@ function paintPicks(next = picks) {
     const box = i === picks.length - 1 ? outline : (extraOutlines[i] ??= element('div', null, 'extra-outline'));
     showBox(box, rect, selected, tag);
   });
+}
+function selectRelative(direction) {
+  inspect(direction === 'Up' ? 'parent' : 'child', { seq: ++sequence });
 }
 function lockPick(pick) {
   const { event, menuPoint } = pendingPick ?? {};
@@ -541,7 +547,7 @@ main.ondragover = main.ondrop = event => {
     if (type === 'dragover') return row.classList.add('destination');
     row.classList.remove('destination');
     sidebar.classList.remove('receiving');
-    if (data.getData(moveType) === location.pathname) drop({ path: row.dataset.folder ?? row.dataset.path });
+    if (data.getData(moveType) === location.pathname) drop(row.dataset.folder ?? row.dataset.path);
   } else if (data.types.includes('Files') && target.closest('#viewport, #empty')) {
     event.preventDefault();
     if (type !== 'drop' || stage || folder === trash || !data.files.length) return;
@@ -786,6 +792,13 @@ function updateLibrary({ changes, root, folders, deleted, trashRevision, remaini
   if (pendingSelection) selectPaths(pendingSelection.paths, pendingSelection.reveal);
 }
 
+// Stop as soon as an action is available, even during a large marquee selection.
+function hasSelection(matches, count = 1) {
+  for (const tile of selectionSet) {
+    if (matches(tile) && --count === 0) return true;
+  }
+  return false;
+}
 function selectionInOrder() {
   return [...selectionSet].sort((a, b) => a.index - b.index);
 }
@@ -796,26 +809,24 @@ function selectPaths(paths, reveal = false) {
   pendingSelection = items.includes(undefined) ? { paths, reveal } : null;
   const next = new Set(items.filter(tile => tile && !tile.hidden));
   if (!next.size) return;
-  anchor = next.values().next().value;
-  updateSelection(next, anchor);
-  if (reveal) anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  updateSelection(next);
+  if (reveal) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function select(tile, event = {}) {
   pendingSelection = null;
   const extend = tile && !stage;
-  const next = new Set(extend && (event.ctrlKey || event.metaKey) ? selectionSet : null);
+  const next = new Set(extend && commandKey(event) ? selectionSet : null);
   if (extend && event.shiftKey && anchor) {
     const first = Math.min(anchor.index, tile.index), last = Math.max(anchor.index, tile.index);
     for (let i = first; i <= last; i++) next.add(visible[i]);
-  } else {
-    anchor = tile;
-    if (tile && !next.delete(tile)) next.add(tile);
+    return updateSelection(next, tile, anchor);
   }
-  updateSelection(next, tile);
+  if (tile && !next.delete(tile)) next.add(tile);
+  updateSelection(next, tile, tile);
 }
 
-function updateSelection(next, current) {
+function updateSelection(next, current, origin) {
   function mark(tile, active) {
     tile.button.ariaPressed = active;
     if (tile.tree) tile.tree.ariaPressed = active;
@@ -823,17 +834,18 @@ function updateSelection(next, current) {
   }
   for (const tile of selectionSet) if (!next.has(tile)) mark(tile, false);
   for (const tile of next) if (!selectionSet.has(tile)) mark(tile, true);
-  if ((current !== selected || next.size !== 1) && (picks.length || pendingPick || drag?.region)) clearReference();
+  if ((!next.has(selected) || next.size !== 1) && (picks.length || pendingPick || drag?.region)) clearReference();
   selectionSet = next;
   selected = next.has(current) ? current : next.values().next().value;
   // Expanding the source during a drag would move the folder under the pointer.
-  if (!drag?.box) followSelection();
+  if (!drag?.box) followSelection(origin);
   if (!selected && stage) return setView();
   if (inFocus()) designLink();
   updateSelectionTools();
 }
 
-function followSelection() {
+function followSelection(origin = selected) {
+  anchor = origin;
   const follow = selected && !drag?.event && selected.folder !== trash;
   const opened = follow && expandTo(selected.folder);
   if (opened) renderTree();
@@ -847,13 +859,6 @@ function updateSelectionTools() {
   const count = selectionSet.size, single = count === 1, deleted = folder === trash;
   const edit = !stage && single && isNote(selected);
   const back = inFocus();
-  // Stop once both controls can be shown, including during a marquee drag.
-  let designs = 0, movable = 0;
-  for (const tile of selectionSet) {
-    if (!isNote(tile)) designs++;
-    if (!tile.flags.position) movable++;
-    if (designs >= 2 && movable >= 2) break;
-  }
   formats.hidePopover();
   preview.disabled = !single || (deleted && isNote(selected));
   selection.disabled = !library;
@@ -861,8 +866,8 @@ function updateSelectionTools() {
   aiTools.disabled = deleted || (!count && !references.length);
   formatsButton.disabled = !single || !!picks.length || isNote(selected) || !!selected.asset.image;
   downloadButton.disabled = !count || downloadButton.ariaBusy === 'true';
-  compareButton.hidden = stage ? !stage.items : designs < 2;
-  arrangeButton.hidden = !!stage || deleted || movable < 2;
+  compareButton.hidden = stage ? !stage.items : !hasSelection(isDesign, 2);
+  arrangeButton.hidden = !!stage || deleted || !hasSelection(movable, 2);
   restore.hidden = !deleted || !count;
   $('#design-link').hidden = !!selected?.revision || deleted;
 
@@ -947,7 +952,7 @@ function filter({ reset = false, restore = false } = {}) {
   else if (!selected) updateSelectionTools();
   else {
     const remaining = [...selectionSet].filter(tile => tile.isConnected && !tile.hidden);
-    if (remaining.length !== selectionSet.size) updateSelection(new Set(remaining), selected);
+    if (remaining.length !== selectionSet.size) updateSelection(new Set(remaining), selected, anchor);
     if (!anchor?.isConnected || anchor.hidden) anchor = selected;
   }
   $('#stepper').hidden = designs < 2;
@@ -1098,7 +1103,7 @@ function followPaths(moves, directory = false) {
   const [first, destination] = moves.entries().next().value;
   if (folderOf(first) === trash || folderOf(destination) === trash) return;
 
-  if ([...selectionSet].some(tile => renamed(tile.title) !== tile.title))
+  if (selectionSet.values().some(tile => renamed(tile.title) !== tile.title))
     pendingSelection = { paths: Array.from(selectionSet, tile => renamed(tile.title)) };
   const scopes = new Set(['']);
   if (directory) {
@@ -1196,15 +1201,14 @@ function pinLayout() {
   free = true;
 }
 
-function toggleLayout() {
+layoutButton.onclick = () => {
   if (drag || stage) return;
   if (free && visible.some(t => t.flags.position)) return notify('Unlock positions to regroup this workspace');
   editLayout(() => {
     if (!free && !positions.size) pinLayout();
     else free = !free;
   });
-}
-layoutButton.onclick = toggleLayout;
+};
 
 function place(tile, x, y, area, layer = 0) {
   if (tile.x !== x) tile.style.setProperty('--x', x + 'px');
@@ -1223,7 +1227,7 @@ function place(tile, x, y, area, layer = 0) {
 
 // Alignment uses a fraction of the free space along the chosen axis.
 function arrange(axis, mode, items = [...selectionSet]) {
-  items = items.filter(t => !t.flags.position);
+  items = items.filter(movable);
   if (!items.length || stage) return;
   const box = bounds(items);
   const align = typeof mode === 'number', equal = mode === 'gaps';
@@ -1534,16 +1538,17 @@ function fit(items) {
     zoom: scale * 100
   }, true);
 }
-$('#zoom-out').onclick = () => zoomBy(-1);
-$('#zoom-in').onclick = () => zoomBy(1);
+const zoomIn = $('#zoom-in'), zoomOut = $('#zoom-out');
+zoomOut.onclick = () => zoomBy(-1);
+zoomIn.onclick = () => zoomBy(1);
 $('#zoom-reset').onclick = event => {
-  if ($('#zoom-in').offsetWidth) return zoomTo(100);
+  if (zoomIn.offsetWidth) return zoomTo(100);
   const rect = event.currentTarget.getBoundingClientRect();
   popup(rect.left, rect.bottom + 6, [
-    ['Zoom in', $('#zoom-in').onclick, 'Ctrl++'],
-    ['Zoom out', $('#zoom-out').onclick, 'Ctrl+−'],
-    ['Reset zoom', () => zoomTo(100), 'Ctrl+0'],
-    stage && ['Fit view', () => layoutView(true), 'Shift+1']
+    ['Zoom in', zoomIn],
+    ['Zoom out', 'Ctrl+−', zoomOut],
+    ['Reset zoom', 'Ctrl+0', zoomTo, 100],
+    stage && ['Fit view', 'Shift+1', layoutView, true]
   ]);
 };
 function wheelZoom({ deltaMode, deltaY }, clientX, clientY) {
@@ -1564,7 +1569,7 @@ viewport.onwheel = event => {
     if (drag.moving && clientX < drag.panelEdge) sideFolders.scrollTop += deltaY * unit;
     return event.preventDefault();
   }
-  if (event.ctrlKey || event.metaKey) {
+  if (commandKey(event)) {
     event.preventDefault();
     return wheelZoom(event, clientX, clientY);
   }
@@ -1611,7 +1616,7 @@ function reorderFolder(row, { label, after }) {
 }
 
 const identity = ({ path, url }) => ({ path, url });
-function drop({ path }, moving = selectionInOrder()) {
+function drop(path, moving = selectionInOrder()) {
   const external = moving.filter(tile => tile.folder !== path);
   if (!external.length) return;
   const items = external.map(tile => identity(tile.asset));
@@ -1840,13 +1845,9 @@ function finishDrag(event) {
   const target = event && moved && (moving || collection) && targetAt(x, y);
   if (axis && event && (moved || x !== drag.startX || y !== drag.startY)) dragFrame();
   if (box) {
-    if (!event) {
-      anchor = box.anchor;
-      if (moved) updateSelection(box.original, box.current);
-    } else if (moved) {
-      selectArea(x, y);
-      anchor = selected;
-    } else if (!box.extend) select(null);
+    if (event && moved) selectArea(x, y);
+    else if (moved) updateSelection(box.original, box.current);
+    else if (event && !box.extend) select(null);
     marquee.hidden = true;
   }
   const placed = moving && event && !target && overCanvas(x, y);
@@ -1873,8 +1874,8 @@ function finishDrag(event) {
       setTileSize(tile, w, h);
       layout();
     }
-  } else if (box && event) followSelection();
-  else if (target) return collection ? reorderFolder(collection, target) : drop(target, moving);
+  } else if (box && event) followSelection(!moved && box.extend ? anchor : selected);
+  else if (target) return collection ? reorderFolder(collection, target) : drop(target.path, moving);
   else if (event && !moved && !collection && !isHand() && !stage) select(tile, event);
 }
 function beginDrag(event, capture, details) {
@@ -1962,8 +1963,8 @@ viewport.onpointerdown = event => {
     event.preventDefault();
     viewport.focus({ preventScroll: true });
     pendingSelection = null;
-    const toggle = event.ctrlKey || event.metaKey;
-    drag.box = { original: selectionSet, current: selected, anchor, toggle, extend: toggle || event.shiftKey };
+    const toggle = commandKey(event);
+    drag.box = { original: selectionSet, current: selected, toggle, extend: toggle || event.shiftKey };
   }
 };
 sideFolders.onpointerdown = event => {
@@ -2055,10 +2056,8 @@ function setView(tile, items) {
   updatePlayback();
   chooseTool(tile ? (items ? 'select' : 'cursor') : board.tool, true);
   if (tile) select(tile);
-  else if (original) {
-    updateSelection(new Set(original), selected);
-    anchor = selected;
-  } else updateSelectionTools();
+  else if (original) updateSelection(new Set(original), selected);
+  else updateSelectionTools();
   if (previous?.origin || stage?.origin) indexNotes();
   if (!inFocus()) designLink();
   resize();
@@ -2073,17 +2072,17 @@ function setView(tile, items) {
   animate(viewport, [{ opacity: 0.7 }, { opacity: 1 }], 135);
 }
 
-function focusGallery() {
+function focusGallery(reveal = false) {
   setView();
   (selected?.button ?? viewport).focus({ preventScroll: true });
+  if (reveal) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
-function togglePreview() {
+preview.onclick = () => {
   if (stage?.items) return setView(stage.origin ?? selected);
   if (stage) return focusGallery();
-  if (preview.disabled) return;
   if (isNote(selected)) return openNote(selected);
   setView(selected);
-}
+};
 
 function scrollDesign(dy) {
   inspect('scroll', { x: stage.size.w / 2, y: stage.size.h / 2, dx: 0, dy });
@@ -2122,16 +2121,15 @@ function move(direction, shiftKey = false, target) {
   }
   if (!next) return;
   select(next, { shiftKey });
-  focusGallery();
-  next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  focusGallery(true);
 }
 $('#prev').onclick = () => move('Left');
-$('#next').onclick = () => move('Right');
-function toggleCompare() {
+$('#flip').onclick = $('#next').onclick = () => move('Right');
+compareButton.onclick = () => {
   if (stage?.items) return setView();
   if (compareButton.hidden) return notify('Select at least two designs');
   setView(selected, selectionInOrder().filter(isDesign));
-}
+};
 function endComparison(comparison) {
   gallery.classList.remove('overlay');
   delete gallery.dataset.mode;
@@ -2149,9 +2147,7 @@ function endComparison(comparison) {
   return (origin ? [origin] : items).filter(tile => tile.isConnected && !tile.hidden);
 }
 $('#blend').oninput = e => gallery.style.setProperty('--blend', e.target.value + '%');
-$('#flip').onclick = $('#next').onclick;
 $('#recover').onclick = () => versionsFor(stage.origin);
-compareButton.onclick = toggleCompare;
 compareMode.onchange = () => {
   updatePlayback();
   saveSettings();
@@ -2168,7 +2164,6 @@ for (const button of toolButtons) button.onclick = () => {
   if (button === noteButton && main.dataset.tool === 'select' && picks.length) return openNote();
   chooseTool(button.id);
 };
-preview.onclick = togglePreview;
 
 gallery.onclick = gallery.ondblclick = event => {
   if (event.target.matches('.pin')) return openNote(event.target.note, event);
@@ -2182,7 +2177,7 @@ gallery.onclick = gallery.ondblclick = event => {
     if (caption) select(tile, event);
   } else if (!picking() && !extendsSelection(event)) {
     if (caption && folder !== trash) renameAsset(tile);
-    else if (!isHand() && tile.art.contains(event.target)) togglePreview();
+    else if (!isHand() && tile.art.contains(event.target)) preview.click();
   }
 };
 function resetSize(tile, auto = true) {
@@ -2277,7 +2272,8 @@ async function renameFile(asset, title, name) {
   return item;
 }
 
-function renameAsset(tile) {
+function renameAsset(tile, reveal = false) {
+  if (reveal) focusGallery(true);
   const { asset } = tile;
   const row = tile.hidden ? $('#draft') : tile;
   if (tile.hidden) showSidebar(true);
@@ -2323,7 +2319,7 @@ async function renameFolder(from, next, id) {
 }
 $('#new-folder').onclick = () => editFolder('', folder === trash ? '' : folder);
 menu.onclick = () => showSidebar(sidebar.hidden);
-$('#help').onclick = () => {
+$('#learn').onclick = $('#help').onclick = () => {
   $('#guide-prompt').textContent = prompts.examplePrompt(designFolder());
   guide.showModal();
 };
@@ -2333,7 +2329,6 @@ $('#instructions').onclick = () => copyReference(
   prompts.examplePrompt(designFolder(), brief.value.trim()), 'Prompt copied · Paste it in your agent’s chat'
 );
 $('#import-start').onclick = () => $('#import').showPicker();
-$('#learn').onclick = $('#help').onclick;
 $('#copy-example').onclick = async () => {
   if (await copyReference($('#guide-prompt').textContent, 'Example copied · Paste it in chat')) guide.close();
 };
@@ -2375,7 +2370,7 @@ sideFolders.onkeydown = event => {
 $('nav').onclick = event => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.matches('.tree-file')) return event.detail === 2 ? togglePreview() : locate(tiles.get(button.title), event);
+  if (button.matches('.tree-file')) return event.detail === 2 ? preview.click() : locate(tiles.get(button.title), event);
   if (event.detail === 2 && collections.has(button.dataset.folder)) return editFolder(button.dataset.folder);
   if (button.matches('[data-folder]') && event.detail <= 1) {
     if (width <= narrow) showSidebar(false);
@@ -2385,7 +2380,7 @@ $('nav').onclick = event => {
   if (!row) return;
   const path = rowPath(row);
   if (button.matches('.disclosure')) toggleFolder(path);
-  if (button.matches('.copy-path')) copy([path + '/']);
+  if (button.matches('.copy-path')) copyPaths([path + '/']);
   if (button.matches('.remove-folder')) changeFolderTrash(path);
 };
 function openFolder(path) {
@@ -2480,7 +2475,7 @@ function canvasClipboard(event) {
 document.addEventListener('copy', event => {
   if (!selected || !canvasClipboard(event) || !event.clipboardData || !getSelection()?.isCollapsed) return;
   event.preventDefault();
-  if (picks.length) return copyInternal();
+  if (picks.length) return copyButton.click();
   copySelection(event.clipboardData);
 });
 
@@ -2571,8 +2566,10 @@ async function pasteClipboard(data) {
   if (text || html) pasteText(text, html);
 }
 
-async function copy(paths) {
-  if (paths) return copyReference(paths.map(path => library + path).join('\n'), paths.length > 1 ? 'Paths copied' : 'Path copied');
+function copyPaths(paths) {
+  return copyReference(paths.map(path => library + path).join('\n'), paths.length > 1 ? 'Paths copied' : 'Path copied');
+}
+copyButton.onclick = async () => {
   if (picks.length) return copyInternal();
   const original = selectionSet;
   const assets = selectionInOrder().map(tile => [tile, tile.asset]);
@@ -2597,7 +2594,7 @@ async function copy(paths) {
   } catch {
     notify(image ? 'Could not copy image' : 'Could not copy to the clipboard');
   }
-}
+};
 function duplicate() {
   if (folder === trash || !selected) return;
   if (selected.revision && !picks.length) return versionsFor(selected, selected.revision, 'variant');
@@ -2686,11 +2683,10 @@ $('#import').onchange = e => {
   e.target.value = '';
 };
 
-selection.onclick = () => copy(selected ? selectionInOrder().map(tile => tile.title) : [folder && folder + '/']);
+selection.onclick = () => copyPaths(selected ? selectionInOrder().map(tile => tile.title) : [folder && folder + '/']);
 $('#design-link').onclick = () => {
   copyReference(location.origin + location.pathname + '#' + encodeURIComponent(selected.title), 'Design link copied');
 };
-copyButton.onclick = () => copy();
 downloadButton.onclick = async () => {
   if (downloadButton.disabled) return;
   if (picks.length) return copyInternal('export');
@@ -2861,12 +2857,12 @@ document.onkeydown = event => {
   if (key === 'Escape' && !review.hidden) return toggleReview(false);
   if (event.isComposing || event.altKey || target.isContentEditable ||
       target.matches('input:not([type=radio]), textarea, select')) return;
-  const command = event.ctrlKey || event.metaKey;
-  const letter = key.toLowerCase();
+  const command = commandKey(event);
+  const letter = key.toUpperCase();
   const run = (action, ...args) => {
     event.preventDefault();
-    const repeat = action === move || action === scrollDesign || action === zoomBy;
-    if (!event.repeat || repeat) action(...args);
+    const repeat = action === move || action === scrollDesign || action === zoomIn || action === zoomOut;
+    if (!event.repeat || repeat) invoke(action, args);
   };
   if (key === 'Escape') return run(() => {
     if (assigning) {
@@ -2878,23 +2874,23 @@ document.onkeydown = event => {
     else if (main.dataset.tool !== 'cursor') chooseTool('cursor');
     else select(null);
   });
+  const chord = command ? (shiftKey ? 'Control+Shift+' : 'Control+') : '';
+  const button = shortcuts.get(chord + letter);
+  if (button && (command || !button.disabled)) return run(button);
   if (command) {
-    if (key === '+' || key === '=') return run(zoomBy, 1);
-    if (key === '-') return run(zoomBy, -1);
+    if (key === '+' || key === '=') return run(zoomIn);
+    if (key === '-') return run(zoomOut);
     if (key === '0') return run(zoomTo, 100);
-    if (letter === 'c' && shiftKey) return run(selection.onclick);
-    if (letter === 'z' || letter === 'y') return run(replay, shiftKey || letter === 'y');
-    if (letter === 'd' && selected) return run(shiftKey ? downloadButton.onclick : duplicate);
-    if (letter === 'n' && shiftKey) return run($('#new-folder').onclick);
+    if (letter === 'Z' || letter === 'Y') return run(replay, shiftKey || letter === 'Y');
     if (shiftKey) return;
-    if (letter === 'a') return run(() => {
+    if (letter === 'D' && selected) return run(duplicate);
+    if (letter === 'A') return run(() => {
       setView();
       pendingSelection = null;
-      anchor = visible[0];
-      updateSelection(new Set(visible), selected ?? anchor);
+      updateSelection(new Set(visible), selected, visible[0]);
     });
-    if (letter === 'c' && selected && getSelection()?.isCollapsed && (picks.length || stage || folder === trash))
-      return run(copyButton.onclick);
+    if (letter === 'C' && selected && getSelection()?.isCollapsed && (picks.length || stage || folder === trash))
+      return run(copyButton);
     return;
   }
   if (stage && (key === 'PageDown' || key === 'PageUp'))
@@ -2903,7 +2899,7 @@ document.onkeydown = event => {
   if (key.startsWith('Arrow')) {
     const direction = key.slice(5);
     if (!target.dataset.resize && picks.at(-1)?.link.target && (direction === 'Up' || direction === 'Down'))
-      return run(() => inspect(direction === 'Up' ? 'parent' : 'child', { seq: ++sequence }));
+      return run(selectRelative, direction);
     if (target.type !== 'radio') return run(move, direction, shiftKey, target);
   }
   if (code === 'Space' && !target.closest('button:not(.caption)')) return run(spaceMode, true);
@@ -2912,19 +2908,13 @@ document.onkeydown = event => {
   if (key === 'Enter' && event.repeat) return event.preventDefault();
   if (key === 'Delete') {
     if (target.matches('#folders [data-folder]')) return run(changeFolderTrash, target.dataset.folder);
-    if (selected && !selected.revision && folder !== trash) return run(trashSelection);
+    if (selected) return run(trashSelection);
   }
-  if (key === 'F2' && !selected?.revision && folder !== trash) return run(() => {
+  if (key === 'F2' && !selected?.revision && folder !== trash) {
     const path = target.closest('[data-folder]')?.dataset.folder || target.closest('.section-heading')?.dataset.path || (!selected && folder);
-    if (path && collections.has(path)) editFolder(path);
-    else if (selectionSet.size === 1) {
-      focusGallery();
-      selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      renameAsset(selected);
-    }
-  });
-  const button = shortcuts.get(key.toUpperCase());
-  if (button && !button.disabled) return run(button.onclick);
+    if (path && collections.has(path)) return run(editFolder, path);
+    if (selectionSet.size === 1) return run(renameAsset, selected, true);
+  }
   if (key === '/') return run(() => { showSidebar(true); search.select(); });
 };
 
@@ -3220,29 +3210,28 @@ function alignmentActions() {
     ['Left', 'x', 0], ['Center', 'x', 0.5], ['Right', 'x', 1],
     ['Top', 'y', 0], ['Middle', 'y', 0.5], ['Bottom', 'y', 1]
   ];
-  const movable = [...selectionSet].filter(tile => !tile.flags.position);
-  if (movable.length >= 3) modes.push(
+  if (hasSelection(movable, 3)) modes.push(
     ['Distribute Horizontal', 'x', 'centers'], ['Distribute Vertical', 'y', 'centers'],
     ['Equal horizontal gaps', 'x', 'gaps'], ['Equal vertical gaps', 'y', 'gaps']
   );
   modes.push(['Organize', 'y', 'pack']);
-  return modes.map(([label, axis, placement]) => [label, () => arrange(axis, placement)]);
+  return modes.map(([label, axis, placement]) => [label, arrange, axis, placement]);
 }
 
 function aiActions(note) {
   const base = [
-    (note || selected) && ['Edit prompt', () => sharePrompt(note && [note], true)],
-    ['Copy as reference', () => buildReferences(note)]
+    (note || selected) && ['Edit prompt', sharePrompt, note && [note], true],
+    ['Copy as reference', buildReferences, note]
   ];
   if (note) return base;
   const link = picks.at(-1)?.link;
-  const design = folder !== trash && selectionSet.values().some(isDesign);
+  const design = folder !== trash && hasSelection(isDesign);
   return [
     ...base,
     design && ['Copy visual reference', visualReference],
-    design && ['Create variation', () => createVariation()],
+    design && ['Create variation', createVariation],
     link?.target && ['Design properties', () => inspect('properties', { link, seq: ++sequence })],
-    selected && ['Add to references', () => buildReferences(null, true)],
+    selected && ['Add to references', buildReferences, null, true],
     references.length && ['Clear references', () => { references = []; updateSelectionTools(); }]
   ];
 }
@@ -3259,23 +3248,23 @@ function moveAction(items) {
   const mixed = items.some(tile => tile.folder !== source);
   return ['Move to folder', ['', ...collections.keys()]
     .filter(path => mixed || path !== source)
-    .map(path => [path || 'Root', () => drop({ path }, items)])];
+    .map(path => [path || 'Root', drop, path, items])];
 }
 
 function noteActions(tile, x, y) {
   popup(x, y, [
-    ['Copy to AI', () => sharePrompt([tile])],
+    ['Copy to AI', sharePrompt, [tile]],
     ['Copy text', () => withNotes([tile], () => copyReference(tile.note.body, 'Text copied'))],
-    ['Edit or reply', () => openNote(tile)],
+    ['Edit or reply', openNote, tile],
     ['AI tools', aiActions(tile)],
-    ['Copy path', () => copy([tile.title])],
-    ['Download Markdown', () => clipboard.download(tile.asset.url, tile.asset.name)],
+    ['Copy path', copyPaths, [tile.title]],
+    ['Download Markdown', clipboard.download, tile.asset.url, tile.asset.name],
     '-',
     ['Duplicate', () => pasteSelection(captureItems([tile]), true)],
     ['Rename', () => { toggleReview(false); renameAsset(tile); }],
     moveAction([tile]),
     '-',
-    ['Move to Trash', () => changeTrash(false, [tile])]
+    ['Move to Trash', changeTrash, false, [tile]]
   ]);
 }
 function adjustViewport(tile) {
@@ -3306,29 +3295,29 @@ function adjustViewport(tile) {
 function contextFor(tile, x, y) {
   if (drag || $('dialog[open]')) return;
   if (tile && !selectionSet.has(tile)) select(tile);
-  const add = ['Add note', () => openNote(undefined, { clientX: x, clientY: y }), 'N'];
-  const pasteHere = ['Paste', () => { pointer = { x, y }; pasteClipboard(); }, 'Ctrl+V'];
-  const path = [selectionSet.size > 1 ? 'Copy paths' : 'Copy path', selection.onclick, 'Ctrl+Shift+C'];
-  if (folder === trash) return tile && popup(x, y, [['Restore', restore.onclick], path]);
+  const add = ['Add note', 'N', openNote, undefined, { clientX: x, clientY: y }];
+  const pasteHere = ['Paste', 'Ctrl+V', () => { pointer = { x, y }; pasteClipboard(); }];
+  const path = [selectionSet.size > 1 ? 'Copy paths' : 'Copy path', selection];
+  if (folder === trash) return tile && popup(x, y, [['Restore', restore], path]);
   if (!tile) {
     if (stage) return;
     select(null);
     return popup(x, y, [
       pasteHere,
       add,
-      ['New folder', $('#new-folder').onclick],
-      ['Import files', $('#import-start').onclick],
+      ['New folder', $('#new-folder')],
+      ['Import files', $('#import-start')],
       ['Copy design instructions', () => copyReference(prompts.designInstructions(designFolder()), 'Instructions copied')],
-      ['Show favorites', () => statusFilter('favorite')],
-      ['Show approved designs', () => statusFilter('approved')],
+      ['Show favorites', statusFilter, 'favorite'],
+      ['Show approved designs', statusFilter, 'approved'],
       ['Export workspace', exportWorkspace], ['Import workspace', importWorkspace],
       '-',
-      visible.some(isDesign) && ['Present folder', () => present(visible)],
-      groups.length && [free ? 'Group by folder' : 'Free layout', toggleLayout],
-      visible.length > 1 && ['Organize canvas', () => arrange('y', 'pack', visible)],
+      visible.some(isDesign) && ['Present folder', present, visible],
+      groups.length && [free ? 'Group by folder' : 'Free layout', layoutButton],
+      visible.length > 1 && ['Organize canvas', arrange, 'y', 'pack', visible],
       '-',
-      undo.length && ['Undo', () => replay(), 'Ctrl+Z'],
-      redo.length && ['Redo', () => replay(true), 'Ctrl+Shift+Z']
+      undo.length && ['Undo', 'Ctrl+Z', replay],
+      redo.length && ['Redo', 'Ctrl+Shift+Z', replay, true]
     ]);
   }
   const single = selectionSet.size === 1;
@@ -3337,71 +3326,71 @@ function contextFor(tile, x, y) {
   const tools = ['AI tools', aiActions()];
   const resizable = onBoard && single && !tile.flags.size;
   const stepper = $('#stepper');
+  const compact = inFocus() && !stepper.hidden && !stepper.offsetWidth;
   const entries = [
-    ['Copy to AI', copyAI.onclick],
+    ['Copy to AI', copyAI],
     [picks.length ? 'Copy selection' : single && tile.asset.image ? 'Copy image' : 'Copy source',
-      copyButton.onclick, (picks.length || stage) && 'Ctrl+C'],
+      picks.length || stage ? 'Ctrl+C' : '', copyButton],
     add,
-    !preview.disabled && !inFocus() && ['Open in Focus', togglePreview, 'F']
+    !preview.disabled && !inFocus() && ['Open in Focus', preview],
+    compact && ['Previous design', '←', $('#prev')],
+    compact && ['Next design', '→', $('#next')]
   ];
-  if (inFocus() && !stepper.hidden && !stepper.offsetWidth) {
-    entries.push(['Previous design', $('#prev').onclick, '←'], ['Next design', $('#next').onclick, '→']);
-  }
   if (picks.length) {
     const element = picks.at(-1).link.target;
     return popup(x, y, [
       ...entries,
-      ['Create component', duplicate, 'Ctrl+D'],
+      ['Create component', 'Ctrl+D', duplicate],
       '-',
       tools,
-      element && ['Select parent', () => inspect('parent', { seq: ++sequence }), '↑'],
-      element && ['Select child', () => inspect('child', { seq: ++sequence }), '↓'],
-      ['Select component', () => chooseTool('cursor'), 'V'],
+      element && ['Select parent', '↑', selectRelative, 'Up'],
+      element && ['Select child', '↓', selectRelative, 'Down'],
+      ['Select component', $('#cursor')],
       '-',
-      ['Download selection', downloadButton.onclick, 'Ctrl+Shift+D'],
-      ['Export static PNG', () => copyInternal('export', true)]
+      ['Download selection', downloadButton],
+      ['Export static PNG', copyInternal, 'export', true]
     ]);
   }
   popup(x, y, [
     ...entries,
-    !compareButton.hidden && [comparison ? 'Exit Compare' : 'Compare', toggleCompare, 'C'],
+    !compareButton.hidden && [comparison ? 'Exit Compare' : 'Compare', compareButton],
     '-',
-    !tile.revision && ['Duplicate', duplicate, 'Ctrl+D'],
-    single && onBoard && ['Rename', () => renameAsset(tile), 'F2'],
+    !tile.revision && ['Duplicate', 'Ctrl+D', duplicate],
+    single && onBoard && ['Rename', 'F2', renameAsset, tile],
     onBoard && moveAction(selectionInOrder()),
     '-',
     tools,
     ['Review', [
-      single && ['Version history', () => versionsFor(tile)],
-      tile.revision && ['Restore this version', () => versionsFor(tile, tile.revision, 'restore')],
-      tile.revision && ['Create variant', () => versionsFor(tile, tile.revision, 'variant')],
-      single && ['Design issues', () => issuesFor(tile)],
-      selectionSet.values().some(isDesign) && ['Present selection', () => present(comparison ?? [...selectionSet])],
-      onBoard && [tile.flags.favorite ? 'Remove favorite' : 'Favorite', () => flag(selectionSet, 'favorite', !tile.flags.favorite)],
-      onBoard && [tile.flags.approved ? 'Remove approval' : 'Approved', () => flag(selectionSet, 'approved', !tile.flags.approved)],
+      single && ['Version history', versionsFor, tile],
+      tile.revision && ['Restore this version', versionsFor, tile, tile.revision, 'restore'],
+      tile.revision && ['Create variant', versionsFor, tile, tile.revision, 'variant'],
+      single && ['Design issues', issuesFor, tile],
+      hasSelection(isDesign) && ['Present selection', present, comparison ?? selectionSet],
+      onBoard && [tile.flags.favorite ? 'Remove favorite' : 'Favorite', flag, 'favorite', !tile.flags.favorite],
+      onBoard && [tile.flags.approved ? 'Remove approval' : 'Approved', flag, 'approved', !tile.flags.approved],
       onBoard && ['Lock or unlock', [
-        ['Lock position', () => flag(selectionSet, 'position')],
-        ['Lock size', () => flag(selectionSet, 'size')],
-        ['Lock component', () => flag(selectionSet, 'both')],
-        ['Unlock', () => flag(selectionSet, 'both', false)]
+        ['Lock position', flag, 'position'],
+        ['Lock size', flag, 'size'],
+        ['Lock component', flag, 'both'],
+        ['Unlock', flag, 'both', false]
       ]]
     ]],
     !inFocus() && ['Layout', [
-      comparison && !gallery.classList.contains('overlay') && ['Individual width…', () => adjustViewport(tile)],
+      comparison && !gallery.classList.contains('overlay') && ['Individual width…', adjustViewport, tile],
       !arrangeButton.hidden && ['Align and distribute', alignmentActions()],
-      resizable && ['Viewport and scale…', () => adjustViewport(tile)],
-      resizable && ['Reset size', () => resetSize(tile, false)],
-      resizable && ['Auto fit', () => resetSize(tile)],
-      onBoard && ['Fit selection', () => fit(selectionSet), 'Shift+2']
+      resizable && ['Viewport and scale…', adjustViewport, tile],
+      resizable && ['Reset size', resetSize, tile, false],
+      resizable && ['Auto fit', resetSize, tile],
+      onBoard && ['Fit selection', 'Shift+2', fit, selectionSet]
     ]],
     ['Copy and export', [
       path, onBoard && pasteHere,
-      [single ? 'Download original' : 'Download ZIP', downloadButton.onclick, 'Ctrl+Shift+D'],
-      !formatsButton.disabled && ['Export formats', () => formats.showPopover()]
+      [single ? 'Download original' : 'Download ZIP', downloadButton],
+      !formatsButton.disabled && ['Export formats', formatsButton]
     ]],
-    stage && !tile.revision && ['Copy design link', $('#design-link').onclick],
+    stage && !tile.revision && ['Copy design link', $('#design-link')],
     '-',
-    !tile.revision && ['Move to Trash', trashSelection, 'Delete']
+    !tile.revision && ['Move to Trash', 'Delete', trashSelection]
   ]);
 }
 viewport.oncontextmenu = selection.oncontextmenu = sideFolders.oncontextmenu = event => {
@@ -3426,15 +3415,15 @@ function openMenu(target, x, y) {
   }
   const path = row?.dataset.path ?? row?.firstElementChild?.dataset.folder;
   if (path) return popup(x, y, [
-    ['New subfolder', () => editFolder('', path)],
+    ['New subfolder', editFolder, '', path],
     ['Folder note', () => {
       openFolder(path);
       openNote(undefined, { clientX: x, clientY: y }, [{ file: designFolder(path), folder: true }]);
     }],
     ['Present folder', () => present(collections.get(path)?.files ?? [])],
-    ['Copy path', () => copy([path + '/'])],
-    ['Rename', () => editFolder(path), 'F2'],
-    ['Move folder to Trash', () => changeFolderTrash(path)]
+    ['Copy path', copyPaths, [path + '/']],
+    ['Rename', 'F2', editFolder, path],
+    ['Move folder to Trash', changeFolderTrash, path]
   ]);
   const tile = selection.contains(target) ? selected : target.closest('.tile');
   if (picking() && tile && target.closest('.art') && frameWindow(tile) && (tile !== selected || !picks.length)) {
@@ -3483,7 +3472,7 @@ function versionsFor(tile, row, requested = 'list') {
       }
       if (!active || origin.asset !== asset) return notify('Selection or version changed');
       historyPanel(asset, result.sort((a,b) => b.time - a.time), !!origin.flags.track, {
-        run, track: value => flag([origin], 'track', value),
+        run, track: value => flag('track', value, [origin]),
         compare: (a, b) => compareHistory(origin, a, b)
       });
     } catch {
@@ -3578,7 +3567,7 @@ function applyFlags(tile) {
   drawMarks(tile.button, label);
   if (tile.tree) drawMarks(tile.tree, label);
 }
-function flag(items, key, value = true) {
+function flag(key, value = true, items = selectionSet) {
   for (const tile of items) {
     const next = { ...tile.flags };
     for (const k of key === 'both' ? ['position','size'] : [key]) next[k] = value;
@@ -3603,7 +3592,7 @@ function flag(items, key, value = true) {
   if (['favorite','approved'].includes(key) && search.value.startsWith('#')) filter();
 }
 function present(items) {
-  const designs = items.filter(t => !isNote(t) && t.folder !== trash);
+  const designs = items.values().filter(t => isDesign(t) && t.folder !== trash).toArray();
   if (!designs.length) return notify('No designs to present');
   const view = camera();
   const focus = document.activeElement;

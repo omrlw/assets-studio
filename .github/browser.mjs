@@ -250,7 +250,17 @@ async function exercise(page, first, directory) {
   await key('Escape');
   await key('Shift+F10');
   assert(await page.getByRole('menuitem', { name: 'Copy to AI' }).isVisible());
-  await key('Escape');
+  await page.getByRole('menuitem', { name: 'Copy and export' }).focus();
+  await key('ArrowRight');
+  await page.getByRole('menuitem', { name: /Copy path/ }).waitFor();
+  await key('ArrowLeft');
+  await menu('Copy and export');
+  await page.getByRole('menuitem', { name: /Copy path/ }).click();
+  await page.waitForFunction(async () => await navigator.clipboard.readText() === 'assets/F0/0.html');
+  await click('#copy-ai');
+  await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('Task:'));
+  await key('Control+Shift+c');
+  await page.waitForFunction(async () => await navigator.clipboard.readText() === 'assets/F0/0.html');
   await key('Escape');
   for (const [shortcut, id] of [['s', 'select'], ['h', 'hand'], ['n', 'note'], ['v', 'cursor']]) {
     await key(shortcut);

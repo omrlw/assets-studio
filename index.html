@@ -101,7 +101,7 @@
       <nav aria-label="Collections">
         <button data-folder="" aria-pressed="true" title="All assets · Drop here to move to Root"><svg><use href="#grid"/></svg>All assets<small>0</small></button>
         <button id="notes-manager" aria-controls="review" aria-expanded="false"><svg><use href="#note-icon"/></svg>Notes<small>0</small></button>
-        <h2>Folders<button id="new-folder" title="New folder (Ctrl+Shift+N)" aria-label="New folder">
+        <h2>Folders<button id="new-folder" aria-keyshortcuts="Control+Shift+N" title="New folder (Ctrl+Shift+N)" aria-label="New folder">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
         </button></h2>
         <div id="draft" class="collection"></div>
@@ -167,7 +167,7 @@
             <button id="prev" title="Previous asset (←)"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
             <button id="next" title="Next asset (→)"><svg><use href="#chevron"/></svg></button>
           </div>
-          <button id="selection" title="Copy path" disabled><span aria-live="polite"><bdi></bdi></span>
+          <button id="selection" aria-keyshortcuts="Control+Shift+C" title="Copy path" disabled><span aria-live="polite"><bdi></bdi></span>
             <svg><use href="#copy-icon"/></svg>
           </button>
           <button id="design-link" title="Copy design link" aria-label="Copy design link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15 6-6m-6 1 4-4a4 4 0 0 1 6 6l-3 3m-7-6-4 4a4 4 0 0 0 6 6l3-3"/></svg></button>
@@ -182,9 +182,9 @@
         <button id="hand" aria-keyshortcuts="H" title="Hand (H) · Pan with the middle mouse button" aria-label="Hand" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 13V6a1.5 1.5 0 0 1 3 0v5-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-5-2-6.5-4.5L2 12a1.6 1.6 0 0 1 2.5-1.9Z"/></svg></button>
         <button id="note" title="Notes (N) · Click a target or drag a region" aria-label="Notes" aria-pressed="false" aria-keyshortcuts="N" aria-haspopup="dialog" disabled><svg aria-hidden="true"><use href="#note-icon"/></svg></button>
         <hr>
-        <button id="zoom-out" title="Zoom out (Ctrl+−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+        <button id="zoom-out" aria-keyshortcuts="Control+-" title="Zoom out (Ctrl+−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
         <button id="zoom-reset" title="Reset zoom (Ctrl+0)">100%</button>
-        <button id="zoom-in" title="Zoom in (Ctrl++)"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
+        <button id="zoom-in" aria-keyshortcuts="Control+Plus" title="Zoom in (Ctrl++)"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button>
         <button id="background" title="Canvas background" aria-label="Canvas background" popovertarget="backgrounds"></button>
       </div>
       <div class="panel actions" role="group" aria-label="Selection">
@@ -200,7 +200,7 @@
         <button id="formats" disabled title="More formats" aria-label="More formats" popovertarget="formats-list">
           <svg><use href="#chevron"/></svg>
         </button>
-        <button id="download" title="Download original" aria-label="Download original" disabled>
+        <button id="download" aria-keyshortcuts="Control+Shift+D" title="Download original" aria-label="Download original" disabled>
           <svg aria-hidden="true"><use href="#save"/></svg><span>Download</span>
         </button>
       </div>

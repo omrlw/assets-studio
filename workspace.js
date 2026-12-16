@@ -128,15 +128,17 @@ export function positionPopover(panel, { left, top, bottom, width }) {
   panel.style.top = Math.max(6, below + h < innerHeight ? below : top - h - 7) + 'px';
 }
 
+export function invoke(action, args) {
+  if (action instanceof HTMLButtonElement) action.click();
+  else action(...args);
+}
+
 export function popupMenu(context, mod) {
   context.ontoggle = e => {
-    if (e.newState === 'closed') {
-      context.replaceChildren();
-      context.back = null;
-    }
+    if (e.newState === 'closed') context.replaceChildren();
   };
   function popup(x, y, entries, back) {
-    if (context.matches(':popover-open')) context.hidePopover();
+    context.hidePopover();
     const buttons = [];
     const items = back ? [['‹  Back', back], '-', ...entries] : entries;
     for (const entry of items) {
@@ -145,13 +147,17 @@ export function popupMenu(context, mod) {
         if (buttons.at(-1)?.localName === 'button') buttons.push(element('hr'));
         continue;
       }
-      const [label, action, shortcut] = entry;
+      // A label and optional key hint precede the button, submenu or function and its arguments.
+      const [label, hintOrAction] = entry;
+      const hasHint = typeof hintOrAction === 'string';
+      const action = hasHint ? entry[2] : hintOrAction;
+      const shortcut = hasHint ? hintOrAction : action?.ariaKeyShortcuts;
       const group = Array.isArray(action);
       if (!action || (group && !action.some(Boolean))) continue;
       const button = element('button', label);
       if (label.endsWith('to Trash')) button.className = 'danger';
       button.role = 'menuitem';
-      if (shortcut) button.append(element('kbd', shortcut.replace('Ctrl', mod)));
+      if (shortcut) button.append(element('kbd', shortcut.replace(/^Ctrl|^Control/, mod).replace('Plus', '+')));
       if (group) {
         button.ariaHasPopup = 'menu';
         button.ariaLabel = label;
@@ -160,24 +166,24 @@ export function popupMenu(context, mod) {
       button.onclick = () => {
         if (group) return popup(x, y, action, () => popup(x, y, entries, back));
         context.hidePopover();
-        action();
+        invoke(action, entry.slice(hasHint ? 3 : 2));
       };
       buttons.push(button);
     }
     if (buttons.at(-1)?.localName === 'hr') buttons.pop();
     if (!buttons.length) return;
     context.replaceChildren(...buttons);
-    context.back = back;
+    if (back) context.firstChild.className = 'back';
     context.style.left = context.style.top = '0px';
     context.showPopover();
     positionPopover(context, { left: x, top: y, bottom: y, width: 0 });
-    context.querySelector('button')?.focus({ preventScroll: true });
+    context.firstChild.focus({ preventScroll: true });
   }
   context.onkeydown = e => {
     const buttons = [...context.querySelectorAll('button')];
     if (!buttons.length) return;
-    if (e.key === 'ArrowRight' && e.target.ariaHasPopup === 'menu') return e.target.onclick();
-    if (e.key === 'ArrowLeft') return context.back?.();
+    if (e.key === 'ArrowRight' && e.target.ariaHasPopup === 'menu') return e.target.click();
+    if (e.key === 'ArrowLeft') return context.querySelector('.back')?.click();
     const i = buttons.indexOf(document.activeElement);
     const index = {
       ArrowDown: (i + 1) % buttons.length,
