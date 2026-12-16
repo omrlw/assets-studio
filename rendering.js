@@ -41,8 +41,7 @@ export function adaptiveRenderer(state, render, release, showMedia) {
   const stills = previewCache();
   const active = new Set();
   const retained = new Set();
-  let timer, frame, moving = false, target;
-  let imageFrame;
+  let timer, frame, imageFrame, moving = false, target;
   const images = new Set();
   function loadImages() {
     imageFrame = 0;
@@ -55,18 +54,21 @@ export function adaptiveRenderer(state, render, release, showMedia) {
     }
     if (images.size) imageFrame = requestAnimationFrame(loadImages);
   }
-  function refresh() {
-    cancelAnimationFrame(frame);
+  function reset() {
     cancelAnimationFrame(imageFrame);
     images.clear();
-    frame = 0;
-    if (document.hidden) return;
-    const { selected, selection, zoom, paused, expanded, center, inspecting } = state();
-    if (moving && !expanded && !paused) return;
     for (const art of retained) release(art);
     retained.clear();
     active.clear();
     queue.clear();
+  }
+  function refresh() {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    if (document.hidden) return;
+    const { selected, selection, zoom, paused, expanded, center, inspecting } = state();
+    if (moving && !expanded && !paused) return;
+    reset();
     if (paused || expanded) target = null;
     if (expanded) {
       for (const art of onscreen) render(art);
@@ -77,7 +79,6 @@ export function adaptiveRenderer(state, render, release, showMedia) {
       const hovered = document.querySelector('.tile .art:hover');
       if (hovered && onscreen.has(hovered)) target = hovered.parentElement;
     }
-    const candidates = [];
     const ranked = [];
     const focused = document.activeElement;
     const midpoint = center();
@@ -109,29 +110,32 @@ export function adaptiveRenderer(state, render, release, showMedia) {
         const dx = midpoint.x - tile.x - tile.w / 2, dy = midpoint.y - tile.y - tile.h / 2;
         priority = dx * dx + dy * dy;
       }
-      ranked.push({ art, priority: live ? -5 : priority });
-      if (paused || asset.image || asset.format === 'md') continue;
-      if (!hot && tile !== selected && size < (live ? 95 : 125)) continue;
-      candidates.push({ art, weight: asset.heavy ? 2 : 1, priority });
+      const eligible = !paused && !asset.image && asset.format !== 'md' &&
+        (hot || tile === selected || size >= (live ? 95 : 125));
+      ranked.push({ art, priority, live, eligible });
     }
+    ranked.sort((a, b) => a.priority - b.priority);
     let budget = onscreen.size > 40 ? 5 : navigator.hardwareConcurrency <= 4 ? 6 : 10;
-    for (const { art, weight } of candidates.sort((a, b) => a.priority - b.priority)) {
-      if (budget < weight) continue;
-      active.add(art);
-      budget -= weight;
+    // Retire live documents before starting cold captures. Both use the same ordering.
+    for (const { art, eligible, live } of ranked) {
+      const cost = art.parentElement.asset.heavy ? 2 : 1;
+      if (eligible && cost <= budget) {
+        budget -= cost;
+        active.add(art);
+      }
+      if (live) render(art);
     }
-    // Retire live documents before starting cold captures.
-    for (const { art } of ranked.sort((a,b) => a.priority - b.priority)) render(art);
+    for (const { art, live } of ranked) if (!live) render(art);
     if (images.size) loadImages();
-    pump();
   }
   function schedule() {
     if (!frame && !moving && !document.hidden) frame = requestAnimationFrame(refresh);
   }
   const queue = new Map();
+  const concurrency = navigator.hardwareConcurrency <= 4 ? 1 : 2;
   let running = 0;
   function pump() {
-    while (!moving && !document.hidden && running < (navigator.hardwareConcurrency <= 4 ? 1 : 2) && queue.size) {
+    while (!moving && !document.hidden && running < concurrency && queue.size) {
       const [art, job] = queue.entries().next().value;
       queue.delete(art);
       if (!onscreen.has(art) || active.has(art)) continue;
@@ -176,8 +180,7 @@ export function adaptiveRenderer(state, render, release, showMedia) {
       if (cached !== current) art.replaceChildren(cached);
       if (stopped || cached.limit >= limit) return;
     }
-    if (!live && art.failed === key) return;
-    if (art.abort) return;
+    if (art.abort || (!live && art.failed === key)) return;
     queue.set(art, async () => {
       const controller = art.abort = new AbortController();
       controller.limit = limit;
@@ -193,8 +196,8 @@ export function adaptiveRenderer(state, render, release, showMedia) {
           catch { signal.throwIfAborted(); }
         }
         image ??= await thumbnail(asset, width, height, limit, signal, tile.reading);
-        if (!valid() || !image) {
-          if (image) image.width = image.height = 0;
+        if (!valid()) {
+          image.width = image.height = 0;
           return;
         }
         Object.assign(image, { asset, key, limit });
@@ -213,20 +216,21 @@ export function adaptiveRenderer(state, render, release, showMedia) {
     });
     pump();
   }
+  function leave(art, keep = false) {
+    onscreen.delete(art);
+    active.delete(art);
+    if (target === art.parentElement) target = null;
+    if (keep && retained.size < 6 && art.firstElementChild?.contentWindow) {
+      cancel(art);
+      retained.add(art);
+    } else release(art);
+  }
   const observer = new IntersectionObserver(entries => {
     for (const { target: art, isIntersecting } of entries) {
-      if (art.isConnected && !art.parentElement.hidden && isIntersecting) {
+      if (isIntersecting && art.isConnected && !art.parentElement.hidden) {
         retained.delete(art);
         onscreen.add(art);
-      }
-      else if (onscreen.delete(art)) {
-        active.delete(art);
-        if (target === art.parentElement) target = null;
-        if (moving && retained.size < 6 && art.firstElementChild?.contentWindow) {
-          cancel(art);
-          retained.add(art);
-        } else release(art);
-      }
+      } else if (onscreen.has(art)) leave(art, moving);
     }
     schedule();
   }, { root: document.getElementById('viewport') });
@@ -235,24 +239,16 @@ export function adaptiveRenderer(state, render, release, showMedia) {
     forget(art) {
       observer.unobserve(art);
       retained.delete(art);
-      onscreen.delete(art);
-      active.delete(art);
-      if (target === art.parentElement) target = null;
-      release(art);
+      leave(art);
     },
     suspend() {
       clearTimeout(timer);
-      queue.clear();
-      cancelAnimationFrame(imageFrame);
-      images.clear();
-      target = null;
-      moving = false;
       cancelAnimationFrame(frame);
       frame = 0;
-      for (const art of retained) release(art);
-      retained.clear();
+      moving = false;
+      target = null;
+      reset();
       for (const art of onscreen) release(art);
-      active.clear();
     },
     prioritize(tile) {
       if (target === tile || document.hidden) return;
@@ -287,4 +283,30 @@ export async function activate(frame) {
     frame.contentWindow.postMessage({ activate: source }, '*');
     frame.focused = true;
   }
+}
+
+// Loading a disposable frame and waiting for its reply share a bounded lifetime.
+export async function frameEvent(target, type, signal) {
+  signal?.throwIfAborted();
+  const { promise, resolve, reject } = Promise.withResolvers();
+  const timer = setTimeout(reject, 3000, Error('Frame unavailable'));
+  target.addEventListener(type, resolve);
+  signal?.addEventListener('abort', reject);
+  try { return await promise; }
+  finally {
+    clearTimeout(timer);
+    target.removeEventListener(type, resolve);
+    signal?.removeEventListener('abort', reject);
+  }
+}
+
+// Private ports keep large selections and snapshots out of the global message handler.
+export async function requestFrame(frame, message, signal) {
+  signal?.throwIfAborted();
+  const { port1, port2 } = new MessageChannel();
+  try {
+    frame.postMessage(message, '*', [port2]);
+    port1.start();
+    return (await frameEvent(port1, 'message', signal)).data;
+  } finally { port1.close(); }
 }

@@ -278,24 +278,37 @@
   }
   function extract(node) {
     const original = node.getBoundingClientRect();
-    const w = Math.ceil(original.width),
-      h = Math.ceil(original.height);
+    const w = Math.ceil(original.width), h = Math.ceil(original.height);
     if (!w || !h || node.matches('canvas,video,iframe') || node.querySelector('canvas,video,iframe')) return;
     const copy = node.cloneNode(true);
     const ancestors = [];
     for (let p = node.parentElement; p; p = p.parentElement) ancestors.push(p);
     const css = styles([node, ...node.querySelectorAll('*'), ...ancestors]);
+    // Keep selector ancestry in both formats, but remove layout boxes only in HTML.
+    function wrap(root) {
+      let fragment = copy;
+      for (const parent of ancestors) {
+        if (parent === root || parent === document.documentElement) break;
+        const wrapper = parent.cloneNode(false);
+        if (root === document.body) {
+          wrapper.style.setProperty('display', 'contents', 'important');
+          wrapper.removeAttribute('hidden');
+        }
+        wrapper.append(fragment);
+        fragment = wrapper;
+      }
+      return fragment;
+    }
     if (node instanceof SVGElement && node.getScreenCTM) {
       const root = node.ownerSVGElement || node;
       const svg = root.cloneNode(false);
       svg.removeAttribute('style');
       svg.removeAttribute('transform');
-      const title = document.createElementNS(svg.namespaceURI, 'title');
-      title.textContent = 'Selection';
-      svg.append(title);
-      const style = document.createElementNS(svg.namespaceURI, 'style');
-      style.textContent = css;
-      svg.append(style);
+      for (const [name, text] of [['title', 'Selection'], ['style', css]]) {
+        const element = document.createElementNS(svg.namespaceURI, name);
+        element.textContent = text;
+        svg.append(element);
+      }
       if (node === root) {
         for (const child of [...copy.children]) if (!child.matches('title,style')) svg.append(child);
         if (!svg.hasAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
@@ -307,13 +320,7 @@
         const left = Math.min(...xs), top = Math.min(...ys);
         svg.setAttribute('viewBox', [left,top,Math.max(...xs)-left,Math.max(...ys)-top].join(' '));
 
-        let group = copy;
-        for (const p of ancestors) {
-          if (p === root) break;
-          const wrapper = p.cloneNode(false);
-          wrapper.append(group);
-          group = wrapper;
-        }
+        const group = wrap(root);
         svg.append(group);
         const defs = definitions(svg, svg.outerHTML);
         if (defs.childElementCount) svg.insertBefore(defs, group);
@@ -324,13 +331,7 @@
       return { format: 'svg', data: new XMLSerializer().serializeToString(svg), w, h };
     }
     const doc = document.implementation.createHTMLDocument('Selection');
-    const meta = doc.createElement('meta');
-    meta.setAttribute('charset', 'utf-8');
-    doc.head.prepend(meta);
-    const viewport = doc.createElement('meta');
-    viewport.name = 'viewport';
-    viewport.content = 'width=device-width, initial-scale=1';
-    doc.head.append(viewport);
+    doc.head.insertAdjacentHTML('afterbegin', '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">');
     const sheet = doc.createElement('style');
     sheet.textContent =
       css.replace(/<\/style/gi, '<\\/style') +
@@ -345,15 +346,6 @@
       'text-transform', 'white-space', 'word-spacing', 'line-height', 'letter-spacing',
       'text-align', 'direction', 'color-scheme', ...[...inherited].filter(k => k.startsWith('--'))
     ]) doc.body.style.setProperty(key, inherited.getPropertyValue(key));
-    let fragment = copy;
-    for (const parent of ancestors) {
-      if (parent === document.body || parent === document.documentElement) break;
-      const wrapper = parent.cloneNode(false);
-      wrapper.style.setProperty('display', 'contents', 'important');
-      wrapper.removeAttribute('hidden');
-      wrapper.append(fragment);
-      fragment = wrapper;
-    }
     if (node === document.body) doc.body.replaceChildren(...copy.childNodes);
     else {
       copy.style.margin = '0';
@@ -368,7 +360,7 @@
         copy.style.position = 'relative';
         copy.style.inset = 'auto';
       }
-      doc.body.append(fragment);
+      doc.body.append(wrap(document.body));
     }
     const defs = definitions(doc.body, css + doc.body.innerHTML);
     if (defs.childElementCount) {

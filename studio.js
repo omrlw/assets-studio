@@ -2,7 +2,7 @@ import { readPreference, writePreference, readWorkspace, validateWorkspace, pref
 import { editNote, renderNote } from './notes.js';
 import { undo, redo, replaying, record, replayOperation, changes, mutate, recordFiles } from './history.js';
 import { arrangeComparison, freezeVariant, syncReading } from './comparison.js';
-import { canvasType, connectClipboard, sharedSelection, artSize, capture, visualDialog, extractParts, importFile, writeImage, sourceDigest, validateMarkup } from './clipboard.js';
+import { canvasType, connectClipboard, sharedSelection, artSize, capture, encodePNG, visualDialog, extractParts, importFile, writeImage, sourceDigest, validateMarkup } from './clipboard.js';
 import { promptText, noteLinks, previewPrompt, draftKey, referenceBuilder, designProperties, contextText, distinct, variationPrompt, exampleBrief, examplePrompt, designInstructions } from './context.js';
 import { element, button, dialog, popupMenu, positionPopover, presentation, historyPanel, renderExplorer, renderSections, parentPath, drawMarks } from './workspace.js';
 import { adaptiveRenderer, activate } from './rendering.js';
@@ -435,15 +435,13 @@ function releaseArt(art) {
 function syncArt(art, reload = false) {
   const tile = art.parentElement;
   const outsideView = galleryView && (comparison ? !comparison.visible.has(tile) : tile !== selected);
-  if (!tile || tile.hidden || presenting || document.hidden || outsideView) {
-    return releaseArt(art);
-  }
+  if (!tile || tile.hidden || presenting || document.hidden || outsideView) return releaseArt(art);
   if (reload) {
     releaseArt(art);
     art.failed = null;
   }
   if (selectionSet.has(tile)) handles(tile);
-  if (tile.asset.format === 'md') {
+  if (isNote(tile)) {
     if (!art.firstChild) renderNote(art, tile.note ?? readNote(tile.asset.excerpt || ''));
     return;
   }
@@ -454,78 +452,78 @@ function syncArt(art, reload = false) {
   if (!live && (tile.asset.format === 'html' || tile.asset.liveSVG)) return lightweight(art);
   renderer.cancel(art);
   showMedia(tile, !!live && !tile.asset.image);
-  if (comparison?.paused) freezeVariant(tile, comparison, notify);
 }
 
 function syncFrameMode(frame, tile) {
   const canvasMode = !galleryView;
   const autoFit = canvasMode && !tile.manual && !tile.flags.size;
-  if (frame.canvasMode === canvasMode && frame.autoFit === autoFit) return;
-  frame.canvasMode = canvasMode;
-  frame.autoFit = autoFit;
-  frame.contentWindow.postMessage({
-    canvasMode, autoFit, measure: autoFit && tile.measuredURL !== tile.asset.url, paused: !!comparison?.paused
-  }, '*');
+  if (frame.canvasMode !== canvasMode || frame.autoFit !== autoFit) {
+    frame.canvasMode = canvasMode;
+    frame.autoFit = autoFit;
+    frame.contentWindow.postMessage({
+      canvasMode, autoFit, measure: autoFit && tile.measuredURL !== tile.asset.url, paused: !!comparison?.paused
+    }, '*');
+  }
+  if (comparison?.paused) freezeVariant(tile, comparison, notify);
 }
+
 function showMedia(tile, live) {
   const { art, asset } = tile;
-  const { name, url } = asset;
   const current = art.firstElementChild;
-  const tabIndex = tool === 'cursor' ? 0 : -1;
-  if (current?.localName === (live ? 'iframe' : 'img') && current.asset === asset) {
-    if (live) {
-      if (current.tabIndex !== tabIndex) current.tabIndex = tabIndex;
-      if (!current.onload) syncFrameMode(current, tile);
-      if (!current.onload && (galleryView || tile.anchors?.length || (picking() && renderer.target === tile)))
-        activate(current).catch(() => notify('Inspector unavailable'));
-    }
-    return;
-  }
-  clearTimeout(art.loadTimer);
-  const media = clone(live ? 'html' : 'svg');
-  media.asset = asset;
-  media.focused = live && (!!galleryView || (picking() && (tile === renderer.target || tile === selected)) || !!tile.anchors?.length || asset.format === 'svg');
-  if (live) {
-    media.tabIndex = tabIndex;
-    art.failed = null;
-    media.title = name;
-    art.loadTimer = setTimeout(() => {
-      if (!media.isConnected || tile.asset !== asset) return;
-      reportIssue(tile, { type: 'Resource', message: 'Preview is slow to load. Recheck to retry.', warning: true });
-      if (!galleryView && !renderer.active.has(art)) {
-        media.remove();
-        lightweight(art);
-      }
-    }, 10000);
-    media.onload = () => {
-      clearTimeout(art.loadTimer);
-      media.onload = null;
-      if (!media.isConnected || tile.asset !== asset) return;
-      art.querySelector('canvas')?.remove();
-      syncFrameMode(media, tile);
-      if (tile.reading) inspect('restore', tile.reading, tile);
-      if (tile === selected && picks.length && !pendingPick) inspect('restorePicks', { links: picks.map(p => p.link), seq: ++sequence });
-      if (tile.anchors?.length) refreshPins(tile);
-      revealTarget(tile);
-      if (comparison?.paused) freezeVariant(tile, comparison, notify);
-      if (!galleryView && !renderer.active.has(art) && !art.abort) lightweight(art);
+  const same = current?.asset === asset;
+  if (!live) {
+    if (same && current.localName === 'img') return;
+    clearTimeout(art.loadTimer);
+    const image = clone('svg');
+    image.asset = asset;
+    image.onload = () => {
+      if (image.isConnected) measurePreview(tile, asset.dimensions ?? [image.naturalWidth, image.naturalHeight]);
     };
-  } else {
-    media.onload = () => {
-      if (!media.isConnected) return;
-      const [w, h] = asset.dimensions ?? [media.naturalWidth, media.naturalHeight];
-      naturalSize(tile, w, h);
-    };
-    media.onerror = () => {
-      if (!media.isConnected) return;
+    image.onerror = () => {
+      if (!image.isConnected) return;
       tile.classList.add('invalid');
       reportIssue(tile, { type: 'Image', message: 'Invalid or unreadable ' + asset.format.toUpperCase() });
     };
+    image.src = asset.url;
+    art.replaceChildren(image);
+    return;
   }
-  media.src = media.focused ? url + '&focus' : live ? url + '&run' : url;
-  if (live && current?.localName === 'canvas' && current.asset === asset && !galleryView) art.prepend(media);
-  else art.replaceChildren(media);
-  if (live) previewFrames.set(media.contentWindow, art);
+  const focus = !!galleryView || !!tile.anchors?.length || asset.format === 'svg' ||
+    (picking() && (tile === renderer.target || tile === selected));
+  const tabIndex = tool === 'cursor' ? 0 : -1;
+  if (same && current.contentWindow) {
+    if (current.tabIndex !== tabIndex) current.tabIndex = tabIndex;
+    if (current.onload) return;
+    if (focus && !current.focused) activate(current).catch(() => notify('Inspector unavailable'));
+    return syncFrameMode(current, tile);
+  }
+  const frame = clone('html');
+  Object.assign(frame, { asset, tabIndex, focused: focus, title: asset.name, src: asset.url + (focus ? '&focus' : '&run') });
+  art.failed = null;
+  clearTimeout(art.loadTimer);
+  art.loadTimer = setTimeout(() => {
+    if (!frame.isConnected) return;
+    reportIssue(tile, { type: 'Resource', message: 'Preview is slow to load. Recheck to retry.', warning: true });
+    if (!galleryView && !renderer.active.has(art)) {
+      frame.remove();
+      lightweight(art);
+    }
+  }, 10000);
+  frame.onload = () => {
+    frame.onload = null;
+    if (!frame.isConnected || tile.asset !== asset) return;
+    clearTimeout(art.loadTimer);
+    art.querySelector('canvas')?.remove();
+    if (tile.reading) inspect('restore', tile.reading, tile);
+    syncFrameMode(frame, tile);
+    if (tile === selected && picks.length && !pendingPick) inspect('restorePicks', { links: picks.map(p => p.link), seq: ++sequence });
+    if (tile.anchors?.length) refreshPins(tile);
+    revealTarget(tile);
+    if (!galleryView && !renderer.active.has(art)) lightweight(art);
+  };
+  if (same && current.localName === 'canvas' && !galleryView) art.prepend(frame);
+  else art.replaceChildren(frame);
+  previewFrames.set(frame.contentWindow, art);
 }
 
 function setPlayback(stop) {
@@ -562,11 +560,7 @@ function createTile(asset, temporary = false) {
   const tile = clone('asset');
   tile.title = path;
   tile.asset = asset;
-  if (asset.dimensions) {
-    const [w, h] = asset.dimensions;
-    const ratio = Math.min(1, 520 / w, 560 / h);
-    tile.natural = [Math.max(minWidth, Math.round(w * ratio)), Math.max(minHeight, Math.round(h * ratio)), 1];
-  }
+  if (asset.dimensions) tile.natural = previewSize(...asset.dimensions);
   restoreSize(tile);
   tile.folder = folderOf(path);
   tile.button = tile.querySelector('button');
@@ -1186,37 +1180,33 @@ function fitPreview(tile, w, h, scale, fit) {
   setTileSize(tile, Math.max(minWidth, Math.ceil(w * fit)), Math.max(minHeight, Math.ceil(h * fit)),
     tile.asset.format === 'html' ? scale * fit : scale);
 }
-function measurePreview(art, data) {
-  const tile = art.parentElement;
-  if (tile.manual || tile.flags.size || galleryView) return;
-  const frame = art.firstElementChild;
-  if (data.recheck ? !frame.checking : tile.measuredURL === tile.asset.url) return;
-  frame.checking = false;
-  let [w, h] = data.measure;
-  if (![w, h].every(n => Number.isFinite(n) && n > 0 && n < 1000000)) return;
-  tile.measuredURL = tile.asset.url;
-  if (tile.asset.format === 'svg') return naturalSize(tile, w, h);
-  // Give a tall responsive page desktop width, then read its actual height
-  // once at that width. Repeated growth would never settle for vh sections.
-  if (!data.recheck && !data.compact && h > 1200 && w < 1200) {
-    w = 1200;
-    h = 850;
-  }
-  return naturalSize(tile, Math.min(w, maxSize), Math.min(h, maxSize), !data.recheck);
+function previewSize(w, h, html = false) {
+  const scale = Math.min(1, 520 / w, html ? 1 : 560 / h);
+  return [Math.max(minWidth, Math.ceil(w * scale)), Math.max(minHeight, Math.ceil(h * scale)), html ? scale : 1];
 }
-function naturalSize(tile, w, h, recheck = false) {
-  if (![w, h].every(n => Number.isFinite(n) && n > 0 && n < 100000) || tile.manual || tile.flags.size || galleryView) return;
-  const image = tile.asset.format !== 'html';
-  const scale = Math.min(1, 520 / w, image ? 560 / h : 1);
-  const next = [
-    Math.max(minWidth, Math.ceil(w * scale)),
-    Math.max(minHeight, Math.ceil(h * scale)),
-    image ? 1 : scale
-  ];
+
+function measurePreview(tile, [w, h], message) {
+  if (galleryView || tile.manual || tile.flags.size) return;
+  const html = tile.asset.format === 'html';
+  const limit = html ? 1000000 : 100000;
+  if (![w, h].every(n => Number.isFinite(n) && n > 0 && n < limit)) return;
+  if (message) {
+    const frame = tile.art.firstElementChild;
+    if (message.recheck ? !frame.checking : tile.measuredURL === tile.asset.url) return;
+    frame.checking = false;
+    tile.measuredURL = tile.asset.url;
+  }
+  if (html) {
+    // Measure tall pages once more at desktop width. Repeating would never settle for vh sections.
+    if (!message.recheck && !message.compact && h > 1200 && w < 1200) [w, h] = [1200, 850];
+    w = Math.min(w, maxSize);
+    h = Math.min(h, maxSize);
+  }
+  const next = previewSize(w, h, html);
   if (tile.natural?.every((n, i) => n === next[i])) return;
   tile.natural = next;
   if (!autoFrame) autoFrame = requestAnimationFrame(applyMeasurements);
-  measured.set(tile, recheck && w !== Math.round(tile.w / tile.scale));
+  measured.set(tile, html && !message.recheck && w !== Math.round(tile.w / tile.scale));
 }
 let autoFrame;
 const measured = new Map();
@@ -2347,7 +2337,7 @@ window.onmessage = ({ origin, source, data }) => {
   const art = previewFrames.get(source);
   if (!onscreen.has(art) || art.firstElementChild?.contentWindow !== source) return;
   if (data?.issue) return reportIssue(art.parentElement, data.issue);
-  if (Array.isArray(data?.measure)) return measurePreview(art, data);
+  if (Array.isArray(data?.measure)) return measurePreview(art.parentElement, data.measure, data);
   if (document.querySelector('dialog[open]')) return;
   if (data?.middlePan === 'end' && pan?.source === source && pan.id === data.pointerId) return cancelDrag();
   if (data?.middlePan === 'start' && [data.pointerId, data.screenX, data.screenY].every(Number.isFinite)) {
@@ -2360,12 +2350,11 @@ window.onmessage = ({ origin, source, data }) => {
   const active = document.activeElement?.contentWindow === source;
   if (data?.context || data?.zoom) {
     if (!art.matches(':hover')) return;
-    const x = data.context ? data.x : data.clientX;
-    const y = data.context ? data.y : data.clientY;
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    const rect = (data.context ? art : art.firstElementChild).getBoundingClientRect();
+    const { clientX, clientY } = data;
+    if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+    const rect = art.firstElementChild.getBoundingClientRect();
     const scale = visual(tile) * zoom / 100;
-    const left = rect.left + x * scale, top = rect.top + y * scale;
+    const left = rect.left + clientX * scale, top = rect.top + clientY * scale;
     if (data.context) return contextFor(tile, left, top);
     if (Number.isFinite(data.deltaY)) wheelZoom(data, left, top);
     return;
@@ -2947,12 +2936,12 @@ formats.onclick = async ({ target }) => {
   const prepared = pendingExport;
   formats.hidePopover();
   try {
-    const [{ vector, png }, source] = await (prepared ?? prepareExport(asset));
+    const [{ vector, renderCanvas }, source] = await (prepared ?? prepareExport(asset));
     if (tile !== selected || tile.asset !== asset) return notify('Selection changed. Please try again.');
     if (button.id === 'export') return await vector(tile, source, svgExport, download, notify);
     const name = asset.name.replace(/\.[^.]+$/, '.' + format);
     const image = format === 'png';
-    const result = image ? await png(tile, source) : await vector(tile, source);
+    const result = image ? await encodePNG(await renderCanvas(tile, source)) : await vector(tile, source);
     if (tile !== selected || tile.asset !== asset) return notify('Selection changed. Please try again.');
     if (save) {
       return saveBlob(image ? result : new Blob([result], { type: 'image/svg+xml' }), name);

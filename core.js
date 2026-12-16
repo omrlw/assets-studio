@@ -820,7 +820,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   const ready = flush(true).finally(firstPage.resolve);
 
   const appPolicy =
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
   const assetPolicy =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
   const staticPolicy = 'sandbox; ' + assetPolicy;

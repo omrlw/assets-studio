@@ -1,3 +1,5 @@
+import { bounds } from './geometry.js';
+import { requestFrame } from './rendering.js';
 import { bindDraft, draftKey } from './context.js';
 import { button, dialog, element } from './workspace.js';
 
@@ -33,41 +35,18 @@ export function writeImage(blob, text) {
   return navigator.clipboard.write([new ClipboardItem(payload)]);
 }
 
-export async function capture(tile, rect, signal) {
-  const asset = tile.asset;
-  const [w, h] = artSize(tile);
-  let blob;
-  if (asset.image) {
-    const response = await fetch(asset.url,{signal});
-    if (!response.ok) throw Error('Image unavailable');
-    blob = await response.blob();
+export async function encodePNG(canvas) {
+  try {
+    const blob = await new Promise(resolve => canvas.toBlob(resolve));
+    if (!blob) throw Error('Capture failed');
+    return blob;
+  } finally {
+    if (!canvas.comparisonStill) canvas.width = canvas.height = 0;
   }
-  else {
-    const { png } = await import('./svg-export.js');
-    const source = asset.format === 'svg' ? await (await fetch(asset.url,{signal})).text() : '';
-    if (tile.asset !== asset) throw Error('Design changed');
-    blob = await png(tile, source, signal);
-  }
-  signal?.throwIfAborted();
-  if (!rect && !asset.image && asset.format === 'html') return blob;
-  const bitmap = await createImageBitmap(blob);
-  const source = document.createElement('canvas');
-  const area = rect ?? { x: 0, y: 0, width: w, height: h };
-  const ratio = Math.min(2, 4096 / Math.max(area.width, area.height));
-  source.width = Math.max(1, Math.round(area.width * ratio));
-  source.height = Math.max(1, Math.round(area.height * ratio));
-  const ctx = source.getContext('2d');
-  ctx.scale(source.width / area.width, source.height / area.height);
-  ctx.translate(-area.x, -area.y);
-  const fit = tile.asset.image || tile.asset.format === 'svg' ? Math.min(w / bitmap.width, h / bitmap.height) : 0;
-  const dw = fit ? bitmap.width * fit : w,
-    dh = fit ? bitmap.height * fit : h;
-  try { ctx.drawImage(bitmap, (w - dw) / 2, (h - dh) / 2, dw, dh); }
-  finally { bitmap.close(); }
-  const png = await new Promise(resolve => source.toBlob(resolve));
-  source.width = source.height = 0;
-  if (!png) throw Error('Capture failed');
-  return png;
+}
+
+export function capture(tile, rect, signal) {
+  return composite([tile], rect ? [rect] : [], signal);
 }
 async function snapshotPart(tile, rect) {
   const png = await capture(tile, rect);
@@ -80,19 +59,8 @@ export async function extractParts(tile, selection, staticOnly = false) {
   const selectors = selection.map(p => p.link.target || '');
   let extracted;
   if (frame && !staticOnly && selectors.some(Boolean)) {
-    extracted = await new Promise(resolve => {
-      const { port1, port2 } = new MessageChannel();
-      const timer = setTimeout(() => {
-        port1.close();
-        resolve(null);
-      }, 3000);
-      port1.onmessage = ({ data }) => {
-        clearTimeout(timer);
-        port1.close();
-        resolve(Array.isArray(data) ? data : null);
-      };
-      frame.postMessage({ extract: selectors }, '*', [port2]);
-    });
+    const result = await requestFrame(frame, { extract: selectors }).catch(() => null);
+    if (Array.isArray(result)) extracted = result;
   }
   return Promise.all(
     selection.map(async (p, i) => {
@@ -126,34 +94,45 @@ export const artSize = t => {
   return [Math.round(t.w / t.scale),Math.round(t.h / t.scale)];
 };
 
-// Composite just the requested designs, without viewer chrome or annotations.
+// Draw each source once. Encode only the final image, even for a multi-file reference.
 async function composite(tiles, rects, signal) {
-  if (tiles.length === 1) {
-    let region;
-    if (rects.length) {
-      const x = Math.min(...rects.map(r => r.x)), y = Math.min(...rects.map(r => r.y));
-      region = { x, y, width: Math.max(...rects.map(r => r.x + r.width)) - x,
-        height: Math.max(...rects.map(r => r.y + r.height)) - y };
-    }
-    return capture(tiles[0], region, signal);
-  }
+  const single = tiles.length === 1;
+  const first = tiles[0];
+  const { renderCanvas } = await import('./svg-export.js');
+  if (single && !rects.length && first.asset.format === 'html')
+    return encodePNG(await renderCanvas(first, null, signal));
+
+  const [width, height] = artSize(first);
+  const area = single ? { x: 0, y: 0, w: width, h: height } : bounds(tiles);
+  const { x, y, w, h } = rects.length
+    ? bounds(rects.map(r => ({ x: r.x, y: r.y, w: r.width, h: r.height }))) : area;
+  const scale = Math.min(2, 4096 / Math.max(w, h));
   const canvas = document.createElement('canvas');
-  const left = Math.min(...tiles.map(t => t.x)), top = Math.min(...tiles.map(t => t.y));
-  const w = Math.max(...tiles.map(t => t.x + t.w)) - left, h = Math.max(...tiles.map(t => t.y + t.h)) - top;
-  const scale = Math.min(2,4096 / Math.max(w,h));
-  canvas.width = Math.ceil(w * scale);
-  canvas.height = Math.ceil(h * scale);
+  canvas.width = Math.max(1, Math.ceil(w * scale));
+  canvas.height = Math.max(1, Math.ceil(h * scale));
   const ctx = canvas.getContext('2d');
-  ctx.scale(scale,scale);
-  try {
-    for (const tile of tiles) {
-      signal.throwIfAborted();
-      const image = await createImageBitmap(await capture(tile, null, signal));
-      try { ctx.drawImage(image, tile.x - left, tile.y - top, tile.w, tile.h); }
-      finally { image.close(); }
+  ctx.scale(canvas.width / w, canvas.height / h);
+  ctx.translate(-x, -y);
+  for (const tile of tiles) {
+    signal?.throwIfAborted();
+    const { asset } = tile;
+    const image = asset.image
+      ? await createImageBitmap(await (await fetch(asset.url, { signal })).blob())
+      : await renderCanvas(tile, null, signal);
+    try {
+      signal?.throwIfAborted();
+      if (tile.asset !== asset) throw Error('Design changed');
+      const box = single ? area : tile;
+      const fit = Math.min(box.w / image.width, box.h / image.height);
+      const dw = asset.format === 'html' ? box.w : image.width * fit;
+      const dh = asset.format === 'html' ? box.h : image.height * fit;
+      ctx.drawImage(image, box.x + (box.w - dw) / 2, box.y + (box.h - dh) / 2, dw, dh);
+    } finally {
+      if (asset.image) image.close();
+      else if (!image.comparisonStill) image.width = image.height = 0;
     }
-    return await new Promise(resolve => canvas.toBlob(resolve));
-  } finally { canvas.width = canvas.height = 0; }
+  }
+  return encodePNG(canvas);
 }
 
 export function visualDialog(tiles, rects, links, prompt, copy, save, done) {
