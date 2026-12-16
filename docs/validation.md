@@ -29,7 +29,7 @@ Time to the first HTML heading in Chromium, in milliseconds, across three local 
 
 The 300 ms target is still open. Each sample had four initial frames and at most four after zooming out, including temporary captures. This does not time all thumbnails. A smaller second batch was discarded after interleaved measurements varied from 347 to 1,061 ms for 1,000 files versus 310 to 1,524 ms on the baseline. These measurements do not establish a general speedup.
 
-[Reproduce the tests](docs/development.md)
+[Reproduce the tests](development.md)
 
 ## 2.3 and 2.4.0
 

@@ -1,6 +1,6 @@
 # Lima weather cards
 
-[Watch the demo](../demo.md) · [Get Open Canvas](../../README.md#download)
+[Watch the demo](../demo.md) · [Get Open Canvas](../../README.md#get-started)
 
 Download [Coast](Coast.html), [Dunes](Dunes.html) and [Harbor](Harbor.html) into your project's `assets/` folder. Each file works offline with sample data.
 

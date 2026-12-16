@@ -2,14 +2,18 @@
 
 # Canvas and Focus
 
+![Grouped designs, the file explorer and the canvas tools](../.github/media/studio.png)
+
+Try the [boarding pass](../assets/00-components/Boarding.html), [record player](../assets/01-Sound/01-Side-A.html) or [daylight switch](../assets/02-Actions/01-Daylight%20%282%29.html).
+
 **Canvas** groups designs by folder. Click a chevron to expand or collapse a folder, or its name to open it. The explorer and grouped canvas remember their own choices. Search reveals matching designs. Drag folders in the sidebar to reorder them. Right-click a folder to create a subfolder.
 
-Click the current path to copy it. Right-click or hold a caption, or press Shift+F10, for file, layout and review actions. In narrow windows the explorer overlays the canvas.
+Open the folder menu at the top left and click the path to copy it. Right-click or hold a caption, or press Shift+F10, for file, layout and review actions. In narrow windows the explorer overlays the canvas.
 
 - Click a caption to select without interacting. Ctrl/Cmd-click toggles, Shift-click selects a range. Drag from empty space to select by area. Esc cancels.
 - **Grouped** is the default. Drag a title to another folder on the canvas or in the sidebar. Release when the folder highlights to move the files and keep the current layout.
-- To place a design freely, drag its title to open space. Pasting also enters **Free**. The icon left of Pause switches layouts. Each folder and All assets remember their layout, positions, sizes and zoom.
-- Middle-drag, Space-drag or use **Hand** to pan. Ctrl/Cmd-wheel zooms around the pointer. Click the percentage for zoom controls in narrow windows. The circle beside zoom changes the background. At very small scales, a placeholder can stand in for an uncaptured preview. Select it or zoom in to see the design. Shift+2 fits the selection. Scrolling inside a live design stays there.
+- To place a design freely, drag its title to open space. Pasting also enters **Free**. Use the layout button beside zoom to switch between Grouped and Free. Each folder and All files remember their layout, positions, sizes and zoom.
+- Middle-drag, Space-drag or use **Hand** to pan. Ctrl/Cmd-wheel zooms around the pointer. Click the percentage for zoom controls in narrow windows. Change the background with **Canvas settings** beside **Help & shortcuts**. At very small scales, a placeholder can stand in for an uncaptured preview. Select it or zoom in to see the design. Shift+2 fits the selection. Scrolling inside a live design stays there.
 - **Pause** requests stills on Canvas. Focus opens a live view. The same button pauses Compare independently. A temporary frame may run scripts to capture a still. Slow initialization and discarded graphics buffers can affect the result.
 
 Resize a selected design using the right edge, bottom edge or corner handle. Hold Shift to keep its proportions. The badge shows the preview width and height in CSS pixels. Double-click a handle to reset. Right-click a caption and choose **Layout** for **Viewport and scale** or **Auto fit**.
@@ -26,7 +30,7 @@ Select one or more titles, press Ctrl/Cmd+C, point to a spot and press Ctrl/Cmd+
 
 <details><summary>Copy between tabs and folders</summary>
 
-Keep the source tab open for cross-tab copies. If the browser strips custom clipboard types, use Copy source. Each paste creates independent files, preserves preview sizes and spacing, and selects the copies. All assets keeps the original folders. Open a specific folder before pasting to put the copies there. Collisions get numbered. If a source changes, copy it again. The keyboard shortcut uses a local reference to avoid loading the source. The **Copy** button copies original source for other apps and also supports pasting on Canvas. Click the title to return keyboard focus from an interactive design.
+Keep the source tab open for cross-tab copies. If the browser strips custom clipboard types, use Copy source. Each paste creates independent files, preserves preview sizes and spacing, and selects the copies. All assets keeps the original folders. Open a specific folder before pasting to put the copies there. Collisions get numbered. If a source changes, copy it again. The keyboard shortcut uses a local reference to avoid loading the source. Choose **Export → Copy source** to paste the original into another app. Click the title to return keyboard focus from an interactive design.
 
 </details>
 
@@ -62,18 +66,18 @@ Select at least two designs and press **C**. Choose a grid, side-by-side view or
 
 ## Focus
 
-**Focus** opens with the Focus button or F and starts with Cursor active. Choose Auto, Desktop, Tablet, Mobile or Custom in the left controls. Shift+1 fits the current design. The menu sets CSS width independently of zoom.
+**Focus** opens with the Focus button or F and starts with Cursor active. Choose Auto, Desktop, Tablet, Mobile or Custom beside zoom. Shift+1 fits the current design. The menu sets CSS width independently of zoom.
 
 <details><summary>Reading position and links</summary>
 
-Scroll to read a long page. Saving reloads the design at the current width, zoom and document scroll position. Left and right arrows switch designs. Esc clears a reference or returns to Canvas. The chain icon copies the current design URL for use while the project is running.
+Scroll to read a long page. Saving reloads the design at the current width, zoom and document scroll position. Left and right arrows switch designs. Esc clears a reference or returns to Canvas. **Export → Copy design link** copies the current design URL for use while the project is running.
 
 </details>
 
 - **Cursor** (V) lets you click, type and scroll inside live designs in Canvas, Focus and Compare. After clicking inside a design, use the toolbar to switch tools.
-- **Copy** uses the selected fragment when inspecting, or the original source for whole components. The arrow beside Copy offers PNG and compatible SVG conversions. Right-click a selected element for **Export static PNG**. **Download** saves originals or a ZIP.
+- Open **Export** to copy a selected fragment or the full source. The same menu offers PNG and compatible SVG conversions. Right-click a selected element for **Export static PNG**. **Download** saves originals or a ZIP.
 
-Each design is a single SVG with a viewBox or an HTML document with inline CSS, JavaScript and embedded resources. Include a title within the first 16 KiB. [Daylight](../assets/web/01-Daylight.html), [Side A](../assets/01-Sound/01-Side-A.html) and [Beat](../assets/03-Ink-Crew/01-Beat.svg) are examples in this repository.
+Each design is a single SVG with a viewBox or an HTML document with inline CSS, JavaScript and embedded resources. Include a title within the first 16 KiB. See [Beat](../assets/03-Ink-Crew/01-Beat.svg) for an animated SVG.
 
 ## Local previews and trust
 

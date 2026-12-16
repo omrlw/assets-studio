@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { startCanvas } from '../core.js';
+import { startCanvas } from '../src/core.js';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const browser = await chromium.launch(
   process.argv.includes('--hardware') ? { channel: 'chrome', args: ['--enable-gpu', '--use-angle=d3d11'] } : {}

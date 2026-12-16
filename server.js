@@ -4,7 +4,7 @@ import { mkdir, realpath } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { spawn } from 'node:child_process';
-import { openProject } from './project.js';
+import { openProject } from './src/project.js';
 
 const usage = `Open Canvas
   open-canvas [design-folder] [--no-open]
@@ -48,12 +48,12 @@ try {
     project = { directory, prefix: (path || '.').replaceAll(sep, '/') + '/' };
   } else project = await openProject(values.project ?? '.');
   if (values.prompt) {
-    const { examplePrompt } = await import('./context.js');
+    const { examplePrompt } = await import('./src/context.js');
     console.log(examplePrompt(project.prefix));
   } else if (values.init) {
     console.log('Open Canvas ready · ' + project.prefix);
   } else {
-    const { startCanvas } = await import('./core.js');
+    const { startCanvas } = await import('./src/core.js');
     const port = Number(process.env.OPEN_CANVAS_PORT ?? process.env.ASSETS_STUDIO_PORT ?? 59521);
     const canvas = await startCanvas({ ...project, port });
     console.log('Open Canvas · ' + canvas.url);

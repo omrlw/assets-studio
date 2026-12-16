@@ -38,12 +38,12 @@ sealed class Setup : Shell {
     }
 
     static void Install(string target) {
-        Directory.CreateDirectory(target);
+        Directory.CreateDirectory(Path.Combine(target, "src"));
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("canvas.zip"))
         using (var bundle = new ZipArchive(stream)) {
             foreach (var file in bundle.Entries) {
-                if (file.Name != file.FullName) throw new InvalidDataException();
-                file.ExtractToFile(Path.Combine(target, file.Name), true);
+                if (file.FullName != file.Name && file.FullName != "src/" + file.Name) throw new InvalidDataException();
+                file.ExtractToFile(Path.Combine(target, file.FullName), true);
             }
         }
         string app = Path.Combine(target, "Open Canvas.exe");

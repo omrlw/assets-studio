@@ -27,7 +27,7 @@ export async function openProject(path) {
     throw Error('Select the design folder directly');
   }
   if (prefix === 'assets/') {
-    const rules = await readFile(join(import.meta.dirname, 'AGENTS.md'));
+    const rules = await readFile(join(import.meta.dirname, '..', 'AGENTS.md'));
     try {
       await writeFile(join(root, 'AGENTS.md'), rules, { flag: 'wx' });
     } catch (error) {

@@ -8,8 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
-import { startCanvas } from '../core.js';
-import { openProject } from '../project.js';
+import { startCanvas } from '../src/core.js';
+import { openProject } from '../src/project.js';
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>Wave</title><path d="M0 1h5"/></svg>';
 const html = '<!doctype html><title>Demo</title><h1>Hello</h1><canvas></canvas>';
@@ -33,8 +33,10 @@ test('packed CLI and desktop lifecycle keep the runtime outside projects', { tim
   execFileSync('tar', ['-xzf', join(root, archive), '-C', root]);
   const pkg = join(root, 'package');
   const manifest = JSON.parse(await readFile(join(pkg, 'package.json')));
-  assert.deepEqual((await readdir(pkg)).sort(), [...manifest.files, 'LICENSE', 'README.md', 'package.json'].sort());
-  assert(!manifest.files.includes('PRODUCT.MD'));
+  const files = await readdir(pkg, { recursive: true });
+  assert.deepEqual(files.map(file => file.replaceAll('\\', '/')).sort(),
+    [...manifest.files, 'src', 'LICENSE', 'README.md', 'package.json'].sort());
+  assert(!manifest.files.some(name => name.startsWith('docs/')));
   assert.equal(manifest.bin['assets-studio'], manifest.bin['open-canvas']);
   const entry = join(pkg, manifest.bin['open-canvas']);
   const run = (...args) => execFileSync(process.execPath, [entry, ...args], { cwd, encoding: 'utf8' });
@@ -278,7 +280,7 @@ test('Focus inspection scrolls inner content and the page without ever moving Ca
   }
   const page = panel('visible'),
     inner = panel('auto', page);
-  runInNewContext(await readFile('inspect.js', 'utf8'), {
+  runInNewContext(await readFile('src/inspect.js', 'utf8'), {
     location: { origin },
     parent,
     document: { scrollingElement: page, elementFromPoint: () => inner, currentScript: { remove() {} } },
@@ -312,7 +314,7 @@ test('a live preview keeps native clicks and wheel input while reporting selecti
     posted = [];
   const origin = 'http://127.0.0.1:59521';
   const document = { adoptedStyleSheets: [], currentScript: { remove() {} } };
-  runInNewContext(await readFile('preview.js', 'utf8'), {
+  runInNewContext(await readFile('src/preview.js', 'utf8'), {
     location: { origin },
     document,
     CSSStyleSheet: class {
@@ -370,8 +372,8 @@ test('a live preview keeps native clicks and wheel input while reporting selecti
   assert(middle.defaultPrevented);
 });
 
-import { settle, pack, bottom, snap } from '../geometry.js';
-import { changeLinks, readNote, writeNote, instructions } from '../annotations.js';
+import { settle, pack, bottom, snap } from '../src/geometry.js';
+import { changeLinks, readNote, writeNote, instructions } from '../src/annotations.js';
 
 test('heterogeneous shelves, magnetic alignment and rigid placement keep gaps', () => {
   const items = Array.from({ length: 500 }, (_, i) => ({ w: 96 + ((i * 13) % 337), h: 70 + (i % 387) }));
@@ -501,9 +503,9 @@ test('saved revisions survive external edits, reject stale restores and preserve
   assert.equal((await (await request(restored, 'delete', backup.id)).json()).length, 1);
 });
 
-import { validateWorkspace } from '../portability.js';
-import { contextText, draftKey, reconcile } from '../context.js';
-import { versionStore } from '../versions.js';
+import { validateWorkspace } from '../src/portability.js';
+import { contextText, draftKey, reconcile } from '../src/context.js';
+import { versionStore } from '../src/versions.js';
 
 test('workspace imports filter missing paths and reject unsafe shapes or revisions', () => {
   const data = { format:'Open Canvas', version:1, folders:[['A',0]], sizes:[{file:'A/x.svg',folder:'A',value:[120,90,1]}],

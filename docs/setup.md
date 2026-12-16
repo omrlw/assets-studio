@@ -2,6 +2,10 @@
 
 # Setup
 
+[Desktop releases](https://github.com/omrlw/open-canvas/releases/latest) · [Terminal](#terminal) · [Start from chat](#start-from-chat)
+
+The screenshots show the source checkout. The v2.4.1 release has an earlier toolbar. Open the same project folder in your agent and Open Canvas.
+
 ## Windows
 
 1. [Download the Windows x64 installer](https://github.com/omrlw/open-canvas/releases/latest/download/OpenCanvasSetup.exe) and choose **Install and open**. It installs the app and its private Node runtime for your Windows account and adds **Open Canvas** to Start.
@@ -44,12 +48,16 @@ The command prints a local link and opens your browser in an interactive termina
 
 ## Start from chat
 
-In an agent with terminal and file access, paste this into a new project. Replace the design request with your own.
+Use an agent with terminal and file access in a project with the [terminal prerequisites](#terminal). Replace the design request with your own.
 
 ```text
-Run npx --yes github:omrlw/open-canvas#v2.4.1 --no-open in the background from this folder.
-Create a Lima weather card with a day/night toggle as one standalone HTML file in assets/.
-Return the local canvas URL and the file path.
+Run this here in the background and
+send me the local URL.
+npx --yes github:omrlw/open-canvas#v2.4.1
+
+Create three Lima weather cards with
+sample data and a day/night toggle.
+Save each as standalone HTML in assets/.
 ```
 
 If the viewer is already running, send just the design request. The viewer never calls a model.
@@ -62,4 +70,4 @@ If the viewer is already running, send just the design request. The viewer never
 
 An empty `assets/` and `AGENTS.md` are all you should see in a new project. The viewer and server stay in the installation. The canvas updates when a file is saved. A chat without folder access can provide code for you to save there. Only open trusted designs. They can run scripts automatically in sandboxed preview frames.
 
-To reuse the example, open **Guide** and choose **Copy example prompt**. To append just the saving rules to an existing request, right-click empty canvas space and choose **Copy design instructions**.
+To reuse the example, open **Help & shortcuts** and choose **Copy example prompt**. To append just the saving rules to an existing request, right-click empty canvas space and choose **Copy design instructions**.

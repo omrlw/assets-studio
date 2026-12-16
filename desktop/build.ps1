@@ -35,11 +35,22 @@ if (!(Test-Path -LiteralPath $license)) {
 Copy-Item -LiteralPath $license -Destination "$destination\NODE-LICENSE.txt"
 Copy-Item -LiteralPath $node -Destination "$destination\node.exe"
 $files = @($manifest.files) + @('LICENSE', 'package.json')
-foreach ($file in $files) { Copy-Item -LiteralPath $file -Destination $destination }
-# Only explicit distribution files go into the installer.
+New-Item -ItemType Directory -Force -Path "$destination\src" | Out-Null
+foreach ($file in $files) { Copy-Item -LiteralPath $file -Destination (Join-Path $destination $file) }
+# Preserve the manifest paths without picking up unrelated files in the build folder.
 $payload = $files + @('Open Canvas.exe', 'node.exe', 'NODE-LICENSE.txt')
-$paths = $payload | ForEach-Object { Join-Path $destination $_ }
-Compress-Archive -LiteralPath $paths -DestinationPath dist\canvas.zip -Force
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$stream = [IO.File]::Create("$PWD\dist\canvas.zip")
+try {
+    $zip = [IO.Compression.ZipArchive]::new($stream, 'Create')
+    foreach ($file in $payload) {
+        $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, "$PWD\$destination\$file", $file)
+    }
+} finally {
+    if ($zip) { $zip.Dispose() }
+    $stream.Dispose()
+}
 & $compiler @flags /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:dist\canvas.zip,canvas.zip /out:dist\OpenCanvasSetup.exe desktop\Setup.cs desktop\Shell.cs dist\Version.cs
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
 Get-Item dist\OpenCanvasSetup.exe | Select-Object FullName, Length

@@ -1,10 +1,12 @@
 # From a prompt to a working design
 
-[Download the 32-second video](https://raw.githubusercontent.com/omrlw/open-canvas/main/.github/media/walkthrough.mp4) · [Get the example files](examples/) · [Install Open Canvas](../README.md#download)
+[Download the 32-second video](https://raw.githubusercontent.com/omrlw/open-canvas/main/.github/media/walkthrough.mp4) · [Get the example files](examples/) · [Install Open Canvas](../README.md#get-started)
 
 ![A recorded walkthrough of the Lima weather cards. The agent saves three HTML files, the user compares two and selects the day and night toggle, then the updated file runs on its own.](../.github/media/demo.webp)
 
 ## Follow along
+
+The recording shows an earlier toolbar. In the current viewer, look under **Export** for copy and download options.
 
 | Time | Try it |
 | --- | --- |

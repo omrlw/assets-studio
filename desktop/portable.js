@@ -2,8 +2,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createInterface } from 'node:readline/promises';
-import { openProject } from '../project.js';
-import { startCanvas } from '../core.js';
+import { openProject } from '../src/project.js';
+import { startCanvas } from '../src/core.js';
 
 const run = promisify(execFile);
 const mac = process.platform === 'darwin';

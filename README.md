@@ -1,64 +1,69 @@
-# Open Canvas
+<p align="center">
+  <img src=".github/media/banner.png" width="100%" alt="Open Canvas — Design in chat. See it live.">
+</p>
 
-**Design in chat. See it live. Keep the files.**
+<p align="center">
+  <a href="https://github.com/sponsors/omrlw"><img src=".github/github-sponsors.svg" height="36" alt="Sponsor Open Canvas on GitHub"></a>
+  &nbsp;
+  <a href="https://ko-fi.com/omrlw"><img src=".github/ko-fi.svg" height="36" alt="Support Open Canvas on Ko-fi"></a>
+</p>
 
-Open Canvas is a local design canvas for AI coding agents. Get live HTML and SVG previews, compare designs side by side and point to the exact change you want.
+<p align="center">
+  <strong>A local design canvas for your AI coding agent.</strong><br>
+  Ask for variations in chat. Preview them on save.<br>
+  Compare them side by side and point to what you want to change.
+</p>
 
-[Download](#download) · [Watch the 32-second demo](docs/demo.md) · [Quick start](#quick-start) · [Examples](#examples) · [Support](#support)
+<p align="center">
+  <a href="#get-started"><strong>Get started</strong></a> ·
+  <a href="docs/demo.md">32s demo</a> ·
+  <a href="docs/examples/">Examples</a>
+</p>
 
-[![Open Canvas showing three working weather cards for Lima. Play the demo to see a button selected, changed and tested.](.github/media/canvas.png)](docs/demo.md)
+[![Three interactive weather cards for Lima, each saved as a separate HTML file in the same project.](.github/media/canvas.png)](docs/demo.md)
 
-## Download
+## Get started
 
-Each download includes Node.js. Choose a project folder and keep Open Canvas running.
+Pick one option. Open the **same project folder** in Open Canvas and your AI agent.
 
-| Desktop | Download | Start |
-| --- | --- | --- |
-| Windows | [x64 installer](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvasSetup.exe) | Install and open → Open folder |
-| macOS | [Apple silicon](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvas-macos-arm64.zip) · [Intel](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvas-macos-x64.zip) | Unzip and open **Open Canvas.app** |
-| Linux | [x64](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvas-linux-x64.tar.gz) · [ARM64](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvas-linux-arm64.tar.gz) | Extract and run **open-canvas** |
+**Desktop** · [Download a release](https://github.com/omrlw/open-canvas/releases/latest) for [Windows](docs/setup.md#windows), [macOS or Linux](docs/setup.md#macos-and-linux-desktop-builds). Open the app and choose your folder. Node.js is included.
 
-The desktop builds are unsigned. The Mac app is not notarized. [Setup help](docs/setup.md) · [Code signing policy](CODE_SIGNING.md)
-
-**Prefer a terminal?** Run this in your project with Node.js 22.13+, npm and Git.
+**Terminal** · With Node.js 22.13+, npm and Git, run this in your project and leave it running.
 
 ```sh
 npx --yes github:omrlw/open-canvas#v2.4.1
 ```
 
-## Quick start
+**AI chat** · Give this prompt to Codex, Claude Code or another agent with [terminal access](docs/setup.md#terminal). Skip the command if Open Canvas is already running.
 
-1. Open the **same folder** in Open Canvas and in Codex, Claude Code or another agent that can write files.
-2. Paste this request into your agent's chat.
+```text
+Run this here in the background and
+send me the local URL.
+npx --yes github:omrlw/open-canvas#v2.4.1
 
-   ```text
-   Design three Lima weather cards with a day/night toggle and sample data.
-   Save each as a standalone HTML file in assets/ with inline CSS and JS.
-   Return paths only.
-   ```
+Create three Lima weather cards with
+sample data and a day/night toggle.
+Save each as standalone HTML in assets/.
+```
 
-3. **Compare** two designs by selecting their titles with Shift and pressing **C**. Press **S** and click a button. Choose **Copy to AI**, paste in chat and add “Increase the contrast of this toggle.” Watch the result update on save.
+## Try one change
 
-[Try the exact files from the demo](docs/examples/) · [Canvas guide](docs/canvas.md) · [Review and export](docs/review.md)
+<p align="center">
+  <img src=".github/media/compare.png" width="32%" alt="Compare Coast and Dunes side by side">
+  <img src=".github/media/inspect.png" width="32%" alt="Select the Night button in Coast to capture its exact reference">
+  <img src=".github/media/night.png" width="32%" alt="Test the larger toggle on the updated card at night">
+</p>
 
-## How it works
+1. **Compare.** Click one title, Shift-click another and press <kbd>C</kbd>. Press <kbd>Esc</kbd> to return.
+2. **Point.** Press <kbd>S</kbd>, click the Night button and choose **Copy to AI**. Paste in chat and add *“Make this button easier to tap.”*
+3. **Try it.** When the file updates, press <kbd>V</kbd> and click the larger button to switch to night mode.
 
-![Your agent writes local files. The browser previews them. Copy to AI puts a selected reference on your clipboard to paste in chat.](.github/media/workflow.svg)
+## Why Open Canvas?
 
-- **Your chat is the editor.** The viewer makes no model calls, consumes no AI tokens and sends no telemetry. Your agent's own usage still applies.
-- **The browser runs the design.** Use CSS, JavaScript, SVG, Canvas or WebGL. The viewer has no required third-party packages or build step. [See the benchmarks](VALIDATION.md).
-- **The files are yours.** Open a design on its own, commit it or reuse its source. Only open trusted designs. [How previews are isolated](docs/canvas.md#local-previews-and-trust)
+**Chat is the editor.** You choose what to send to your agent. The viewer makes no AI calls and sends no telemetry.
 
-## Examples
+**The browser runs your designs.** Try buttons, animations and responsive layouts without a build step.
 
-| [![Cobalt boarding pass from Lima to Cusco](.github/media/flight.png)](assets/00-components/Boarding-Cobalt.html) | [![A vinyl record on a Solar Radio player](.github/media/audio.png)](assets/01-Sound/01-Side-A.html) | [![A sun and clouds inside a day and night switch](.github/media/daylight.png)](assets/web/01-Daylight.html) |
-| :--- | :--- | :--- |
-| [Boarding pass](assets/00-components/Boarding-Cobalt.html) · Resize the layout | [Side A](assets/01-Sound/01-Side-A.html) · Spin the record | [Daylight](assets/web/01-Daylight.html) · Switch the sky |
+**You keep the files.** Open each HTML or SVG on its own, commit it or reuse it in another project. [Preview safety](docs/canvas.md#local-previews-and-trust)
 
-## Support
-
-If Open Canvas helps you design, [share feedback](https://github.com/omrlw/open-canvas/issues) or help fund its development.
-
-[![Sponsor Open Canvas on GitHub](.github/github-sponsors.svg)](https://github.com/sponsors/omrlw) [![Support Open Canvas on Ko-fi](.github/ko-fi.svg)](https://ko-fi.com/omrlw)
-
-[Development](docs/development.md) · [Performance tests](VALIDATION.md) · [Product principles](PRODUCT.MD) · [MIT license](LICENSE)
+[Setup](docs/setup.md) · [Canvas guide](docs/canvas.md) · [Review & export](docs/review.md) · [Development](docs/development.md) · [Principles (ES)](docs/product.md) · [MIT](LICENSE)

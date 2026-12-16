@@ -21,13 +21,16 @@ $install = New-Item -ItemType Directory -Path $folder
 $manifest = Get-Content -Raw package.json | ConvertFrom-Json
 $expected = @($manifest.files) + @('LICENSE','package.json','Open Canvas.exe','node.exe','NODE-LICENSE.txt')
 try {
-    if (Compare-Object (Get-ChildItem -LiteralPath 'dist/Open Canvas').Name $expected) { throw 'Unexpected portable files' }
+    $portable = (Resolve-Path 'dist/Open Canvas').Path
+    $files = Get-ChildItem -LiteralPath $portable -File -Recurse | ForEach-Object { $_.FullName.Substring($portable.Length + 1).Replace('\','/') }
+    if (Compare-Object $files $expected) { throw 'Unexpected portable files' }
     if (Compare-Object $zip.Entries.FullName $expected) { throw 'Unexpected installer payload' }
+    $null = New-Item -ItemType Directory -Path (Join-Path $folder 'src')
     foreach ($entry in $zip.Entries) {
-        if ($entry.Name -ne $entry.FullName) { throw 'Unexpected archive path' }
-        $file = Join-Path $install.FullName $entry.Name
+        if ($entry.FullName -notin @($entry.Name, "src/$($entry.Name)")) { throw 'Unexpected archive path' }
+        $file = Join-Path $install.FullName $entry.FullName
         [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$file)
-        $reference = Join-Path 'dist/Open Canvas' $entry.Name
+        $reference = Join-Path 'dist/Open Canvas' $entry.FullName
         if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath $reference).Hash) { throw "Mismatch in $file" }
     }
     $info = [Diagnostics.ProcessStartInfo]::new()
