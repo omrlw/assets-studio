@@ -45,7 +45,7 @@ try {
         $line = $child.StandardOutput.ReadLineAsync()
         if (!$line.Wait(5000) -or $line.Result -notmatch '(http://127\.0\.0\.1:\d+/open-canvas/\w+/)') { throw 'Launch failed' }
         $url = $Matches[1]
-        foreach ($route in @('','studio.js','studio.css','welcome.svg','annotations.js','geometry.js','context.js', 'notes.js', 'portability.js', 'clipboard.js', 'comparison.js', 'history.js', 'workspace.js','rendering.js','inspect.js','svg-export.js','zip.js')) {
+        foreach ($route in @('','studio.js','studio.css','welcome.svg','annotations.js','geometry.js','context.js', 'notes.js', 'portability.js', 'clipboard.js', 'history.js', 'workspace.js','rendering.js','inspect.js','svg-export.js','zip.js')) {
             if ((Invoke-WebRequest -UseBasicParsing -Uri ($url+$route) -TimeoutSec 5).StatusCode -ne 200) { throw "Missing $route" }
         }
         $child.StandardInput.Close()

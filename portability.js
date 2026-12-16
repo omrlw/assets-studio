@@ -6,7 +6,11 @@ const rank = n => Number.isSafeInteger(n) && number(n);
 const boolean = n => typeof n === 'boolean';
 const path = p => typeof p === 'string' && !/[\\:\x00-\x1f]/.test(p) &&
   (!p || p.split('/').every(part => part && part !== '.' && part !== '..'));
-const kinds = ['positions','order','view'];
+export function layoutKeys(id, folder) {
+  const suffix = ':' + id + '/' + folder;
+  return { positions: 'positions' + suffix, order: 'order' + suffix, view: 'view' + suffix };
+}
+export const sizeKey = (file, folder) => folder === undefined ? file : file + '\0' + folder;
 const point = p => Array.isArray(p) && p.length === 2 && p.every(number);
 const size = value => Array.isArray(value) && (!value.length || ([2,3].includes(value.length) &&
   value.every(v => number(v) && v > 0 && v <= 4096) && (value[2] ?? 1) <= 8 &&
@@ -14,13 +18,17 @@ const size = value => Array.isArray(value) && (!value.length || ([2,3].includes(
 const mark = flags => object(flags) && Object.keys(flags).every(key =>
   ['position','size','approved','favorite','track'].includes(key) && boolean(flags[key]));
 
+const validators = { sizes: size, positions: point, order: rank, folders: rank, marks: mark };
+const serialize = value => value == null ? null : JSON.stringify(value);
+const write = (key, json) => json === null ? localStorage.removeItem(key) : localStorage.setItem(key, json);
+
 // A broken entry in browser storage should not disable the other designs.
 export function readPreference(key) {
   try {
     const value = JSON.parse(localStorage.getItem(key));
     const kind = key.split(':', 1)[0];
     if (kind === 'studio' || kind === 'view') return object(value) ? value : undefined;
-    const valid = { sizes: size, positions: point, order: rank, folders: rank, marks: mark }[kind];
+    const valid = validators[kind];
     if (valid && Array.isArray(value)) return value.filter(row =>
       Array.isArray(row) && row.length === 2 && typeof row[0] === 'string' && valid(row[1]));
   } catch {}
@@ -28,11 +36,8 @@ export function readPreference(key) {
 
 export function writePreference(key, value, previous = key) {
   if (value instanceof Map) value = value.size ? [...value] : null;
-  const json = value == null ? null : JSON.stringify(value);
-  if (localStorage.getItem(key) !== json) {
-    if (json === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, json);
-  }
+  const json = serialize(value);
+  if (localStorage.getItem(key) !== json) write(key, json);
   if (previous !== key) localStorage.removeItem(previous);
 }
 
@@ -42,8 +47,8 @@ export function readWorkspace(id, folders) {
   const scopes = [];
   for (const folder of ['', ...folders]) {
     const item = { folder };
-    for (const kind of kinds) {
-      const value = readPreference(kind + ':' + id + '/' + folder);
+    for (const [kind, key] of Object.entries(layoutKeys(id, folder))) {
+      const value = readPreference(key);
       if (value) item[kind] = value;
     }
     if (Object.keys(item).length > 1) scopes.push(item);
@@ -104,12 +109,12 @@ export function validateWorkspace(data, files, folders) {
 export function preferenceChanges(id, data, folders, merge) {
   const changes = new Map();
   function put(key, value) {
-    const json = value == null ? null : JSON.stringify(value);
+    const json = serialize(value);
     if (localStorage.getItem(key) !== json) changes.set(key, json);
   }
   function combine(key, rows) {
     const values = new Map(merge ? readPreference(key) : []);
-    for (const [path,value] of rows ?? []) values.set(path,value);
+    for (const [path, value] of rows ?? []) values.set(path, value);
     put(key, values.size ? [...values] : null);
   }
   const studio = 'studio:' + id;
@@ -130,12 +135,11 @@ export function preferenceChanges(id, data, folders, merge) {
   }
   put(marks, [...flags]);
   combine('folders:' + id, data.folders);
-  combine('sizes:' + id, data.sizes.map(({ file,folder,value }) => [folder === undefined ? file : file + '\0' + folder, value]));
+  combine('sizes:' + id, data.sizes.map(({ file,folder,value }) => [sizeKey(file, folder), value]));
   const scopes = new Map(data.scopes.map(item => [item.folder,item]));
   for (const folder of ['', ...folders]) {
     const scope = scopes.get(folder);
-    for (const kind of kinds) {
-      const key = kind + ':' + id + '/' + folder;
+    for (const [kind, key] of Object.entries(layoutKeys(id, folder))) {
       if (merge && !scope?.[kind]) continue;
       if (kind === 'view') put(key, scope?.view);
       else combine(key, scope?.[kind]);
@@ -145,12 +149,15 @@ export function preferenceChanges(id, data, folders, merge) {
 }
 
 export function applyPreferences(changes) {
-  const before = new Map([...changes.keys()].map(key => [key, localStorage.getItem(key)]));
-  const write = (key,value) => value === null ? localStorage.removeItem(key) : localStorage.setItem(key,value);
+  const before = new Map();
   try {
-    for (const [key,value] of changes) write(key,value);
+    for (const [key, value] of changes) {
+      const previous = localStorage.getItem(key);
+      write(key, value);
+      before.set(key, previous);
+    }
   } catch (error) {
-    for (const [key,value] of [...before].reverse()) write(key,value);
+    for (const [key, value] of [...before].reverse()) write(key, value);
     throw error;
   }
   return before;

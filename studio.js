@@ -1,47 +1,27 @@
-import { readPreference, writePreference, readWorkspace, validateWorkspace, preferenceChanges, applyPreferences } from './portability.js';
+import { layoutKeys, sizeKey, readPreference, writePreference, readWorkspace, validateWorkspace, preferenceChanges, applyPreferences } from './portability.js';
 import { editNote, renderNote } from './notes.js';
-import { undo, redo, replaying, record, replayOperation, changes, mutate, recordFiles } from './history.js';
-import { arrangeComparison, freezeVariant, syncReading } from './comparison.js';
-import { canvasType, connectClipboard, sharedSelection, artSize, capture, encodePNG, visualDialog, extractParts, importFile, writeImage, sourceDigest, validateMarkup } from './clipboard.js';
-import { promptText, noteLinks, previewPrompt, draftKey, referenceBuilder, designProperties, contextText, distinct, variationPrompt, exampleBrief, examplePrompt, designInstructions } from './context.js';
-import { element, button, dialog, popupMenu, positionPopover, presentation, historyPanel, renderExplorer, renderSections, parentPath, drawMarks } from './workspace.js';
-import { adaptiveRenderer, activate } from './rendering.js';
-import { caption as captionHeight, bounds, overlaps, settle, snap, pack, bottom, spatialIndex } from './geometry.js';
-import { readNote, writeNote, describe } from './annotations.js';
+import { undo, redo, record, replayOperation, recordFiles, mutate, writeBatch } from './history.js';
+import * as clipboard from './clipboard.js';
+import * as prompts from './context.js';
+import { $, clone, controls, notify, flushConflicts, copyReference, element, button, dialog, popupMenu, positionPopover,
+  arrangeGallery, freezeVariant, syncReading, presentation, historyPanel, renderExplorer, renderSections, drawMarks } from './workspace.js';
+import { adaptiveRenderer, activate, artSize, sourceText } from './rendering.js';
+import { caption as captionHeight, gap, clearance, bounds, overlaps, settle, placement, snap, pack, bottom, spatialIndex } from './geometry.js';
+import { readNote, writeNote, describe, movedPath, parentPath } from './annotations.js';
 
-const $ = selector => document.querySelector(selector);
-const clone = id => document.getElementById(id).content.firstElementChild.cloneNode(true);
+// Bind the static shell once. Tiles and dialogs are created on demand.
 const main = $('main');
-const viewport = $('#viewport');
-const canvas = $('#canvas');
-const gallery = $('#gallery');
-const sections = $('#sections');
-const layoutButton = $('#layout');
-const noteButton = $('#note');
-const pins = $('#pins');
-const editor = $('#note-editor');
-const search = $('#search');
-const preview = $('#preview');
-const playback = $('#playback');
-const selection = $('#selection');
-const sidebar = $('#sidebar');
-const sideFolders = $('#folders');
-const menu = $('#menu');
+const {
+  viewport, canvas, gallery, sections, pins, search, preview, playback, selection, sidebar, menu, guide,
+  backgrounds, restore, device, outline, connection, marquee, guides, review, brief,
+  layout: layoutButton, note: noteButton, folders: sideFolders, download: downloadButton, drag: ghost,
+  compare: compareButton, arrange: arrangeButton, formats: formatsButton, copy: copyButton, comparison: compareMode,
+  'note-editor': editor, 'svg-export': svgExport, 'formats-list': formats, 'empty-trash': emptyTrash,
+  'deleted-folders': deletedFolders, 'ai-tools': aiTools, 'sync-scroll': syncScroll,
+  'custom-width': custom, 'copy-ai': copyAI, 'hover-box': hoverBox
+} = Object.fromEntries(Array.from(document.querySelectorAll('[id]'), node => [node.id, node]));
 const allAssets = $('[data-folder=""]');
 const trashButton = $('[data-folder=".trash"]');
-const guide = $('#guide');
-const svgExport = $('#svg-export');
-const formats = $('#formats-list');
-const downloadButton = $('#download');
-const emptyTrash = $('#empty-trash');
-const deletedFolders = $('#deleted-folders');
-const backgrounds = $('#backgrounds');
-const compareButton = $('#compare');
-const arrangeButton = $('#arrange');
-const formatsButton = $('#formats');
-const copyButton = $('#copy');
-const aiTools = $('#ai-tools');
-const restore = $('#restore');
 const trash = '.trash';
 const order = new Intl.Collator('en', { numeric: true });
 
@@ -52,50 +32,34 @@ if (mod === '⌘') {
 }
 
 const tiles = new Map();
-const collections = new Map();
-let visible = [];
-let selectionSet = new Set();
-let selected = null;
-let anchor = null;
-let folder = '';
-let galleryView = null;
-let stopped = false;
-let searchView;
-let zoom = 100;
-let pan;
-let space = false;
-let ranks = new Map();
-let groups = [],
-  expanded = new Set(),
-  collapsed = new Set(),
-  folderOrder = [];
-let filesByFolder = new Map();
+let collections = new Map();
+let library, folder = '';
+let visible = [], groups = [];
+let filesByFolder = new Map(), expanded = new Set(), collapsed = new Set();
+let selectionSet = new Set(), selected, anchor, pendingSelection;
+// Canvas has no stage. Focus and Compare share the board to restore on exit.
+let stage, searchView;
+let stopped = false, zoom = 100;
+// One pointer owns the gesture until release, cancellation or loss of capture.
+let drag, pointer, lastPaste;
+let tool = 'cursor', space = false;
+let picks = [], pendingPick, hoverFrame, sequence = 0;
 const fileIcon = asset =>
   asset.image ? '#image-icon' : asset.format === 'md' ? '#note-icon' : asset.format === 'html' ? '#code' : '#vector';
-let free = false,
-  checkPlacement = true;
-let width = 0,
-  height = 0;
-let boardLeft = 0,
-  boardTop = 0,
-  boardWidth = 0,
-  boardHeight = 0;
-let originX = 0,
-  originY = 0;
-let positions = new Map();
-let library;
-let pendingSelection;
+let free = false;
+let positions = new Map(), ranks = new Map(), sizes = new Map();
+let width = 0, height = 0;
+let originX = 0, originY = 0;
+const extent = { left: 0, top: 0, right: 0, bottom: 0 };
 
 const defaultSize = [248, 152],
   minWidth = 96,
   minHeight = 64,
   maxSize = 4096;
-const gap = 32;
-let sizes = new Map();
 // In the narrow chat layout the explorer overlays the board.
 const sidebarEdge = () => sidebar.hidden ? 0 : sidebar.offsetLeft + sidebar.offsetWidth;
 const narrow = 850;
-const panelEdge = () => width <= narrow || galleryView ? 0 : sidebarEdge();
+const panelEdge = () => width <= narrow || stage ? 0 : sidebarEdge();
 const initialView = (zoom = 100) => ({ left: -gap - panelEdge(), top: -18, zoom });
 const rowGap = () => (folder ? gap : 40);
 const folderOf = path => path.startsWith(trash + '/') ? trash : parentPath(path);
@@ -104,22 +68,12 @@ const folderLabel = path => path.split('/').map(part =>
 ).join(' / ');
 const isNote = tile => tile?.asset.format === 'md';
 
-const device = $('#device');
-const compareMode = $('#comparison');
-const syncScroll = $('#sync-scroll');
-const custom = $('#custom-width');
-const copyAI = $('#copy-ai');
-const outline = $('#outline');
-const hoverBox = $('#hover-box');
 const toolButtons = [...document.querySelectorAll('.tools button[aria-keyshortcuts]')];
-let comparison, tool = 'cursor';
-let designWidth, designHeight;
-let region,
-  hoverFrame,
-  sequence = 0;
+const shortcuts = new Map([...toolButtons, preview, compareButton].map(b => [b.ariaKeyShortcuts, b]));
+const inFocus = () => !!stage && !stage.items;
 const isHand = () => space || tool === 'hand';
 const extendsSelection = e => e.ctrlKey || e.metaKey || e.shiftKey;
-const picking = () => ['select', 'note'].includes(tool) && !space && !pan?.middle;
+const picking = () => (tool === 'select' || tool === 'note') && !space && !drag?.middle;
 const frameWindow = (tile = selected) => tile?.art.firstElementChild?.contentWindow;
 async function inspect(action, detail, tile = selected) {
   const frame = tile?.art.firstElementChild;
@@ -138,26 +92,25 @@ async function inspect(action, detail, tile = selected) {
 }
 function visual(tile) {
   if (tile.asset.image) return 1;
-  if (!galleryView) return tile.scale;
-  return comparison?.widths.has(tile) ? Number(tile.style.getPropertyValue('--factor')) || 1 : 1;
+  if (!stage) return tile.scale;
+  return stage.widths?.has(tile) ? Number(tile.style.getPropertyValue('--factor')) || 1 : 1;
 }
-let picks = [], pendingPick;
 function chooseTool(next) {
   tool = main.dataset.tool = next;
   for (const button of toolButtons) button.ariaPressed = button.id === tool;
-  viewport.classList.toggle('hand', isHand());
+  spaceMode();
   clearReference();
   renderer.schedule();
   viewport.focus({ preventScroll: true });
   saveSoon();
 }
 function clearReference() {
+  if (drag?.region) finishDrag();
   if (picks.length && selected?.art.firstElementChild?.focused) inspect('clear');
-  pendingPick = region = null;
+  pendingPick = null;
   sequence++;
   cancelAnimationFrame(hoverFrame);
   paintPicks(picks.length ? [] : picks);
-  if (deferred.length || measured.size) resumeUpdates();
 }
 const validRect = r => r && [r.x, r.y, r.width, r.height].every(Number.isFinite) && r.width >= 0 && r.height >= 0;
 function showBox(box, rect, tile, name) {
@@ -168,7 +121,7 @@ function showBox(box, rect, tile, name) {
   box.dataset.label = name + ' ' + Math.round(rect.width) + ' × ' + Math.round(rect.height);
   Object.assign(box.style, {
     left: rect.x * scale + 'px',
-    top: (galleryView && !comparison ? 0 : captionHeight) + rect.y * scale + 'px',
+    top: (inFocus() ? 0 : captionHeight) + rect.y * scale + 'px',
     width: rect.width * scale + 'px',
     height: rect.height * scale + 'px',
     outlineWidth: 150 / zoom + 'px'
@@ -182,13 +135,8 @@ function point(event, tile = selected) {
     y: Math.max(0, Math.min(rect.height, event.clientY - rect.top)) * factor
   };
 }
-function regionBox({ x, y }) {
-  return {
-    x: Math.min(region.x, x),
-    y: Math.min(region.y, y),
-    width: Math.abs(x - region.x),
-    height: Math.abs(y - region.y)
-  };
+function rectangle(x1, y1, x2, y2) {
+  return { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
 }
 function regionLink(tile, { x, y, width, height }) {
   const left = Math.round(x + (tile.reading?.x ?? 0));
@@ -221,33 +169,25 @@ function lockPick(pick) {
   if (event && tool === 'note') openNote(undefined, event);
   else if (menuPoint) contextFor(selected, ...menuPoint);
 }
-viewport.addEventListener('pointermove', event => {
-  if (pan) return;
-  if (!galleryView) {
-    pointer ??= {};
-    pointer.x = event.clientX;
-    pointer.y = event.clientY;
-  }
-  if (!picking()) return;
-  if (region) {
-    if (event.pointerId !== region.id) return;
-    const current = point(event);
-    if (region.touch) {
-      // A vertical swipe reads the page. A tap or diagonal drag still annotates.
-      const dx = Math.abs(event.clientX - region.touch.x);
-      const dy = Math.abs(event.clientY - region.touch.y);
-      if (!region.scrolling && Math.max(dx, dy) < 8) return;
-      if (region.scrolling || dy > 2 * dx) {
-        region.scrolling = true;
-        inspect('scroll', { x: region.x, y: region.y, dx: 0, dy: region.touch.lastY - current.y });
-        region.touch.lastY = current.y;
-        return;
-      }
-      region.touch = null;
+function traceRegion(event, dx, dy) {
+  const { region } = drag;
+  const current = point(event);
+  if (drag.lastY != null) {
+    // A vertical swipe reads the page. A tap or diagonal drag still annotates.
+    if (!drag.scrolling && Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+    if (drag.scrolling || Math.abs(dy) > 2 * Math.abs(dx)) {
+      drag.scrolling = true;
+      inspect('scroll', { ...region, dx: 0, dy: drag.lastY - current.y });
+      drag.lastY = current.y;
+      return;
     }
-    showBox(outline, regionBox(current), selected, 'Region');
-    return;
+    drag.lastY = null;
   }
+  showBox(outline, rectangle(region.x, region.y, current.x, current.y), selected, 'Region');
+}
+
+function hover(event) {
+  if (!picking()) return;
   cancelAnimationFrame(hoverFrame);
   const tile = event.target.closest('.art')?.parentElement;
   if (!tile || isNote(tile)) {
@@ -255,33 +195,29 @@ viewport.addEventListener('pointermove', event => {
     return;
   }
   hoverFrame = requestAnimationFrame(() => {
-    if (!picking() || region) return;
+    if (!picking() || drag) return;
     if (frameWindow(tile)) inspect('hover', { ...point(event, tile), seq: sequence }, tile);
     else {
       const [width, height] = artSize(tile);
       showBox(hoverBox, { x: 0, y: 0, width, height }, tile, tile.asset.name);
     }
   });
-});
-viewport.addEventListener('pointerover', event => {
-  if (pan) return;
+}
+viewport.onpointerover = event => {
+  if (drag) return;
   const tile = event.target.closest('.tile');
   if (tile) handles(tile);
   if (!isHand()) renderer.prioritize(event.target.closest('.art')?.parentElement);
-});
+};
 viewport.onpointerleave = () => {
   pointer = null;
   renderer.prioritize(null);
   hoverBox.hidden = true;
   cancelAnimationFrame(hoverFrame);
 };
-viewport.addEventListener('pointerup', event => {
-  if (!region || region.id !== event.pointerId) return;
+function pickRegion(region, event) {
   const end = point(event);
-  const rect = !region.scrolling && regionBox(end);
-  region = null;
-  resumeUpdates();
-  if (!rect) return;
+  const rect = rectangle(region.x, region.y, end.x, end.y);
   pendingPick = { event };
   if ((Math.min(rect.width, rect.height) * visual(selected) * zoom) / 100 < 4) {
     outline.hidden = true;
@@ -292,11 +228,8 @@ viewport.addEventListener('pointerup', event => {
     return;
   }
   lockPick({ link: regionLink(selected, rect), rect, tag: 'Region' });
-});
-viewport.onpointercancel = () => {
-  if (region) clearReference();
-  cancelDrag();
-};
+}
+
 function focusMessage(data, tile) {
   const { reading, rect, inspect: action, results } = data;
   if (Array.isArray(data.anchors)) {
@@ -307,8 +240,8 @@ function focusMessage(data, tile) {
     const { x, y } = reading;
     const dx = (tile.reading?.x ?? 0) - x, dy = (tile.reading?.y ?? 0) - y;
     tile.reading = { x, y };
-    if ((dx || dy) && comparison && syncScroll.ariaPressed === 'true' && tile.art.matches(':hover'))
-      syncReading(comparison, tile, comparison.visible);
+    if ((dx || dy) && stage?.page && syncScroll.ariaPressed === 'true' && tile.art.matches(':hover'))
+      syncReading(tile, stage.page);
     hoverBox.hidden = true;
     if (tile.anchors?.some(a => a.link.region)) updatePins(tile);
     if (tile !== selected || !picks.length) return;
@@ -319,7 +252,7 @@ function focusMessage(data, tile) {
     if (validRect(rect) && picks.at(-1).link.target) picks.at(-1).rect = rect;
     return paintPicks();
   }
-  if (!picking() || data.seq !== sequence || region) return;
+  if (!picking() || data.seq !== sequence || drag?.region) return;
   const tag = String(data.tag || '').slice(0, 32);
   if (action === 'hover') {
     if (tile.art.matches(':hover')) showBox(hoverBox, rect, tile, tag);
@@ -330,7 +263,7 @@ function focusMessage(data, tile) {
     if (!data.values.length) return notify('Target unavailable');
     const values = data.values.slice(0, 120).filter(pair => Array.isArray(pair) && pair.length === 2 &&
       pair.every(v => typeof v === 'string' && v.length <= 320));
-    return designProperties(values, selectionLinks().at(-1), copyReference, addReferences);
+    return prompts.designProperties(values, selectionLinks().at(-1), addReferences);
   }
   if (action === 'restored' && Array.isArray(results)) {
     paintPicks(picks.flatMap((pick, i) => {
@@ -352,41 +285,29 @@ function focusMessage(data, tile) {
   }
 }
 
-function layoutView() {
+function layoutView(fit = false) {
+  if (fit) stage.manualZoom = false;
   const requested = device.value === 'custom' ? custom.valueAsNumber : Number(device.value);
-  let scale;
-  if (comparison) {
-    const manual = galleryView.manualZoom ? zoom : null;
-    ({ designWidth, designHeight, scale } = arrangeComparison(comparison, selected, width, height, requested, manual));
-  } else {
-    clearReference();
-    const available = Math.max(1, width - 24);
-    designWidth = requested || available;
-    const natural = Math.min(1, available / designWidth);
-    designHeight = Math.min(4096, Math.max(1, Math.floor((height - 12) / natural)));
-    scale = galleryView.manualZoom ? zoom / 100 : natural;
-  }
-  gallery.style.setProperty('--device-width', designWidth + 'px');
-  gallery.style.setProperty('--device-height', designHeight + 'px');
-  const top = comparison ? (designHeight * scale - height) / 2 : 0;
-  applyView({ left: (designWidth * scale - width) / 2, top, zoom: scale * 100 });
+  if (inFocus()) clearReference();
+  stage.size = arrangeGallery(gallery, stage, selected, width, height, requested);
+  const { w, h } = stage.size;
+  const scale = stage.manualZoom ? zoom / 100 : stage.size.scale;
+  gallery.style.setProperty('--device-width', w + 'px');
+  gallery.style.setProperty('--device-height', h + 'px');
+  applyView({ left: (w * scale - width) / 2, top: stage.items ? (h * scale - height) / 2 : 0, zoom: scale * 100 });
   // A fitted page is entirely visible. Mount both sides before the first comparison paint.
-  if (comparison && !galleryView.manualZoom) for (const tile of comparison.visible) onscreen.add(tile.art);
+  if (stage.page && !stage.manualZoom) for (const tile of stage.page) onscreen.add(tile.art);
   renderer.refresh();
-}
-function fitView() {
-  galleryView.manualZoom = false;
-  layoutView();
 }
 device.onchange = custom.onchange = () => {
   custom.hidden = device.value !== 'custom';
   custom.value = Math.min(4096, Math.max(160, Math.round(custom.valueAsNumber || 1024)));
-  fitView();
+  layoutView(true);
   if (!custom.hidden && document.activeElement === device) custom.select();
   else viewport.focus({ preventScroll: true });
 };
 function designLink() {
-  const hash = galleryView && !comparison && selected ? '#' + encodeURIComponent(selected.title) : '';
+  const hash = inFocus() && selected ? '#' + encodeURIComponent(selected.title) : '';
   history.replaceState(null, '', location.pathname + hash);
 }
 function openLink() {
@@ -409,18 +330,20 @@ function normalize(text) {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[-_]/g, ' ');
 }
 
-function canvasCenter() {
-  const { left, top } = camera();
+function canvasPoint(x, y, view = camera(), rect = viewport.getBoundingClientRect()) {
+  return { x: (x - rect.left + view.left) * 100 / zoom, y: (y - rect.top + view.top) * 100 / zoom };
+}
+function canvasCenter({ left, top } = camera()) {
   return { x: (left + (width + panelEdge()) / 2) * 100 / zoom, y: (top + height / 2) * 100 / zoom };
 }
 const renderer = adaptiveRenderer(() => ({
-  selected, selection: selectionSet, zoom, paused: stopped, expanded: !!galleryView, inspecting: picking(), center: canvasCenter
-}), syncArt, releaseArt, showMedia);
+  selected, selection: selectionSet, zoom, paused: stopped, expanded: !!stage, inspecting: picking(), center: canvasCenter
+}), syncArt, releaseArt, showImage);
 const { onscreen, stills, lightweight } = renderer;
 const previewFrames = new WeakMap();
 
 function handles(tile) {
-  if (galleryView || tile.flags.size || tile.querySelector('[data-resize]')) return;
+  if (stage || tile.flags.size || tile.querySelector('[data-resize]')) return;
   tile.append($('#resize-handles').content.cloneNode(true));
 }
 function releaseArt(art) {
@@ -428,13 +351,13 @@ function releaseArt(art) {
   clearTimeout(art.loadTimer);
   if (art.firstChild) art.replaceChildren();
   art.parentElement?.querySelectorAll('.pin,[data-resize]').forEach(node => {
-    if (node !== pan?.capture && node !== document.activeElement) node.remove();
+    if (node !== drag?.capture && node !== document.activeElement) node.remove();
   });
 }
 
 function syncArt(art, reload = false) {
   const tile = art.parentElement;
-  const outsideView = galleryView && (comparison ? !comparison.visible.has(tile) : tile !== selected);
+  const outsideView = stage && (stage.page ? !stage.page.includes(tile) : tile !== selected);
   if (!tile || tile.hidden || presenting || document.hidden || outsideView) return releaseArt(art);
   if (reload) {
     releaseArt(art);
@@ -446,49 +369,19 @@ function syncArt(art, reload = false) {
     return;
   }
   if (tile.anchors?.length && pins.ariaPressed === 'true' && !tile.querySelector('.pin')) refreshPins(tile);
-  if (comparison?.paused && art.firstElementChild?.comparisonStill) return;
-  if (!galleryView && art.firstElementChild?.comparisonStill) art.replaceChildren();
-  const live = galleryView || renderer.active.has(art);
-  if (!live && (tile.asset.format === 'html' || tile.asset.liveSVG)) return lightweight(art);
-  renderer.cancel(art);
-  showMedia(tile, !!live && !tile.asset.image);
-}
-
-function syncFrameMode(frame, tile) {
-  const canvasMode = !galleryView;
-  const autoFit = canvasMode && !tile.manual && !tile.flags.size;
-  if (frame.canvasMode !== canvasMode || frame.autoFit !== autoFit) {
-    frame.canvasMode = canvasMode;
-    frame.autoFit = autoFit;
-    frame.contentWindow.postMessage({
-      canvasMode, autoFit, measure: autoFit && tile.measuredURL !== tile.asset.url, paused: !!comparison?.paused
-    }, '*');
+  if (art.firstElementChild?.comparisonStill) {
+    if (stage?.capture) return;
+    art.replaceChildren();
   }
-  if (comparison?.paused) freezeVariant(tile, comparison, notify);
-}
+  const { asset } = tile;
+  const live = stage || renderer.active.has(art);
+  if (!live && (asset.format === 'html' || asset.liveSVG)) return lightweight(art);
+  renderer.cancel(art);
+  if (!live || asset.image) return showImage(tile);
 
-function showMedia(tile, live) {
-  const { art, asset } = tile;
   const current = art.firstElementChild;
   const same = current?.asset === asset;
-  if (!live) {
-    if (same && current.localName === 'img') return;
-    clearTimeout(art.loadTimer);
-    const image = clone('svg');
-    image.asset = asset;
-    image.onload = () => {
-      if (image.isConnected) measurePreview(tile, asset.dimensions ?? [image.naturalWidth, image.naturalHeight]);
-    };
-    image.onerror = () => {
-      if (!image.isConnected) return;
-      tile.classList.add('invalid');
-      reportIssue(tile, { type: 'Image', message: 'Invalid or unreadable ' + asset.format.toUpperCase() });
-    };
-    image.src = asset.url;
-    art.replaceChildren(image);
-    return;
-  }
-  const focus = !!galleryView || !!tile.anchors?.length || asset.format === 'svg' ||
+  const focus = !!stage || !!tile.anchors?.length || asset.format === 'svg' ||
     (picking() && (tile === renderer.target || tile === selected));
   const tabIndex = tool === 'cursor' ? 0 : -1;
   if (same && current.contentWindow) {
@@ -504,7 +397,7 @@ function showMedia(tile, live) {
   art.loadTimer = setTimeout(() => {
     if (!frame.isConnected) return;
     reportIssue(tile, { type: 'Resource', message: 'Preview is slow to load. Recheck to retry.', warning: true });
-    if (!galleryView && !renderer.active.has(art)) {
+    if (!stage && !renderer.active.has(art)) {
       frame.remove();
       lightweight(art);
     }
@@ -519,11 +412,43 @@ function showMedia(tile, live) {
     if (tile === selected && picks.length && !pendingPick) inspect('restorePicks', { links: picks.map(p => p.link), seq: ++sequence });
     if (tile.anchors?.length) refreshPins(tile);
     revealTarget(tile);
-    if (!galleryView && !renderer.active.has(art)) lightweight(art);
+    if (!stage && !renderer.active.has(art)) lightweight(art);
   };
-  if (same && current.localName === 'canvas' && !galleryView) art.prepend(frame);
+  if (same && current.localName === 'canvas' && !stage) art.prepend(frame);
   else art.replaceChildren(frame);
   previewFrames.set(frame.contentWindow, art);
+}
+
+function showImage(tile) {
+  const { art, asset } = tile;
+  const current = art.firstElementChild;
+  if (current?.asset === asset && current.localName === 'img') return;
+  clearTimeout(art.loadTimer);
+  const image = clone('svg');
+  image.asset = asset;
+  image.onload = () => {
+    if (image.isConnected) measurePreview(tile, asset.dimensions ?? [image.naturalWidth, image.naturalHeight]);
+  };
+  image.onerror = () => {
+    if (!image.isConnected) return;
+    tile.classList.add('invalid');
+    reportIssue(tile, { type: 'Image', message: 'Invalid or unreadable ' + asset.format.toUpperCase() });
+  };
+  image.src = asset.url;
+  art.replaceChildren(image);
+}
+
+function syncFrameMode(frame, tile) {
+  const canvasMode = !stage;
+  const autoFit = canvasMode && !tile.manual && !tile.flags.size;
+  if (frame.canvasMode !== canvasMode || frame.autoFit !== autoFit) {
+    frame.canvasMode = canvasMode;
+    frame.autoFit = autoFit;
+    frame.contentWindow.postMessage({
+      canvasMode, autoFit, measure: autoFit && tile.measuredURL !== tile.asset.url, paused: !!stage?.capture
+    }, '*');
+  }
+  if (stage?.capture) freezeVariant(frame, stage.capture.signal);
 }
 
 function setPlayback(stop) {
@@ -534,20 +459,32 @@ function setPlayback(stop) {
   renderer.refresh();
 }
 function updatePlayback() {
-  const paused = comparison ? !!comparison.paused : stopped;
+  const paused = stage?.items ? !!stage.capture : stopped;
   playback.ariaPressed = paused;
-  playback.title = playback.ariaLabel = (paused ? 'Play' : 'Pause') + (comparison ? ' comparison' : ' live previews in Canvas');
+  playback.title = playback.ariaLabel = (paused ? 'Play' : 'Pause') + (stage?.items ? ' comparison' : ' live previews in Canvas');
 }
 playback.onclick = () => {
-  if (comparison) return pauseComparison();
-  setPlayback(!stopped);
-  remember();
+  if (!stage?.items) {
+    setPlayback(!stopped);
+    return remember();
+  }
+  if (stage.capture) {
+    stage.capture.abort();
+    stage.capture = null;
+  } else {
+    stage.capture = new AbortController();
+    clearReference();
+    notify('Static comparison · Play to inspect or scroll');
+  }
+  for (const tile of stage.items) frameWindow(tile)?.postMessage({ paused: !!stage.capture }, '*');
+  updatePlayback();
+  layoutView();
 };
 
 document.onvisibilitychange = () => {
   if (document.hidden) {
-    if (pan) cancelDrag();
-    if (region || pendingPick) clearReference();
+    finishDrag();
+    if (pendingPick) clearReference();
     renderer.suspend();
   } else {
     resumeUpdates();
@@ -561,7 +498,7 @@ function createTile(asset, temporary = false) {
   tile.title = path;
   tile.asset = asset;
   if (asset.dimensions) tile.natural = previewSize(...asset.dimensions);
-  restoreSize(tile);
+  if (temporary) restoreSize(tile);
   tile.folder = folderOf(path);
   tile.button = tile.querySelector('button');
   tile.button.title = path + ' · Drag to move · Double-click to rename (F2)';
@@ -596,31 +533,7 @@ function updateFolders(added, folders = collections.keys()) {
   for (const path of filesByFolder.keys()) if (path && path !== trash) paths.add(path);
   const trashCount = filesByFolder.get(trash)?.length ?? 0;
   emptyTrash.disabled = !(trashCount || deletedFolders.childElementCount);
-  for (const [path, button] of collections) {
-    if (paths.has(path)) continue;
-    button.remove();
-    collections.delete(path);
-  }
-  for (const path of paths) {
-    const count = filesByFolder.get(path)?.length ?? 0;
-    let row = collections.get(path);
-    if (!row) {
-      row = clone('collection');
-      const button = row.querySelector('button');
-      button.dataset.folder = path;
-      button.title = path + ' · Drag to reorder · Double-click to rename (F2)';
-      button.querySelector('span').textContent = path.split('/').at(-1);
-      row.querySelector('.disclosure').ariaLabel = 'Toggle ' + path;
-      const copyPath = row.querySelector('.copy-path');
-      copyPath.title = copyPath.ariaLabel = 'Copy path (' + mod + '+Shift+C) · ' + library + path + '/';
-      const discard = row.querySelector('.remove-folder');
-      discard.title = discard.ariaLabel = 'Move folder to Trash (Delete) · ' + path;
-      collections.set(path, row);
-    }
-    const label = row.querySelector('small');
-    if (label.textContent !== String(count)) label.textContent = count;
-  }
-  renderTree();
+  renderTree(paths);
   allAssets.querySelector('small').textContent = tiles.size - trashCount;
 }
 
@@ -637,8 +550,11 @@ function expandTo(path) {
   for (let p = path; p; p = parentPath(p)) expanded.add(p);
   return expanded.size !== before;
 }
-function renderTree() {
-  folderOrder = renderExplorer(sideFolders, collections, filesByFolder, expanded, new Map(readPreference(folderKey)), order.compare);
+function renderTree(paths = collections.keys()) {
+  collections = renderExplorer(sideFolders, paths, collections, filesByFolder, expanded, {
+    ranks: new Map(readPreference(folderKey)), compare: order.compare, library, mod
+  });
+  markFolder();
 }
 function locate(tile, event = {}) {
   if (!tile?.isConnected) return;
@@ -654,53 +570,53 @@ function locate(tile, event = {}) {
       (tile.x + tile.w) * scale > view.left + width || bottom(tile) * scale > view.top + height)
     centerOn(tile, scale);
 }
-sideFolders.ondblclick = event => {
-  const folderButton = event.target.closest('[data-folder]');
-  if (folderButton) editFolder(folderButton.dataset.folder);
-  else if (event.target.closest('.tree-file')) togglePreview();
-};
+const moveType = 'application/x-canvas-move';
 sideFolders.ondragstart = event => {
   const row = event.target.closest('.tree-file');
   if (!row) return;
   if (row.ariaPressed !== 'true') locate(tiles.get(row.title), event);
-  event.dataTransfer.setData('application/x-canvas-move', location.pathname);
+  event.dataTransfer.setData(moveType, location.pathname);
   event.dataTransfer.effectAllowed = 'move';
   sidebar.classList.add('receiving');
 };
 sideFolders.ondragend = () => sidebar.classList.remove('receiving');
-sidebar.ondragover = sections.ondragover = e => {
-  const row = e.target.closest('[data-folder], .section-heading');
-  if (!row || row === trashButton || !e.dataTransfer.types.includes('application/x-canvas-move')) return;
-  e.preventDefault();
-  row.classList.add('destination');
-};
-sidebar.ondragleave = sections.ondragleave = e => {
+main.ondragleave = e => {
   const row = e.target.closest('.destination');
   if (row && !row.contains(e.relatedTarget)) row.classList.remove('destination');
 };
-sidebar.ondrop = sections.ondrop = e => {
-  const row = e.target.closest('[data-folder], .section-heading');
-  if (!row || row === trashButton || e.dataTransfer.getData('application/x-canvas-move') !== location.pathname) return;
-  e.preventDefault();
-  e.stopPropagation();
-  row.classList.remove('destination');
-  sidebar.classList.remove('receiving');
-  drop({ path: row.dataset.folder ?? row.dataset.path });
+main.ondragover = main.ondrop = event => {
+  const { target, dataTransfer: data, type } = event;
+  if (data.types.includes(moveType)) {
+    const row = target.closest('[data-folder], .section-heading');
+    if (!row || row === trashButton) return;
+    event.preventDefault();
+    if (type === 'dragover') return row.classList.add('destination');
+    row.classList.remove('destination');
+    sidebar.classList.remove('receiving');
+    if (data.getData(moveType) === location.pathname) drop({ path: row.dataset.folder ?? row.dataset.path });
+  } else if (data.types.includes('Files') && target.closest('#viewport, #empty')) {
+    event.preventDefault();
+    if (type !== 'drop' || stage || folder === trash || !data.files.length) return;
+    pointer = { x: event.clientX, y: event.clientY };
+    importFiles([...data.files]);
+  }
 };
 function markFolder() {
   emptyTrash.hidden = folder !== trash;
-  const button = collections.get(folder)?.firstElementChild ?? (folder === trash ? trashButton : allAssets);
-  if (button.ariaPressed === 'true') return;
-  const previous = $('nav [data-folder][aria-pressed=true]') ??
-    [...collections.values()].find(row => row.firstElementChild.ariaPressed === 'true')?.firstElementChild;
+  const button = !folder ? allAssets : folder === trash ? trashButton : collections.get(folder)?.firstElementChild;
+  if (button?.ariaPressed === 'true') return;
+  const previous = $('nav [data-folder][aria-pressed=true]');
   if (previous) previous.ariaPressed = false;
+  if (!button) return; // The active folder may be inside a collapsed branch.
   button.ariaPressed = true;
   button.scrollIntoView({ block: 'nearest' });
 }
 
-const connection = $('#connection');
 const storageId = location.pathname.split('/').at(-2);
-const fresh = !location.hash && !readPreference('studio:' + storageId);
+const keysFor = (scope = folder) => layoutKeys(storageId, scope);
+const studioKey = 'studio:' + storageId, folderKey = 'folders:' + storageId;
+const marksKey = 'marks:' + storageId, sizesKey = 'sizes:' + storageId;
+const fresh = !location.hash && !readPreference(studioKey);
 const events = new EventSource(fresh ? 'events?first' : 'events');
 events.onopen = events.onerror = () => {
   const online = events.readyState === EventSource.OPEN;
@@ -709,12 +625,12 @@ events.onopen = events.onerror = () => {
 };
 
 function openLibrary(root, folders) {
-  connectClipboard(storageId, () => copied);
-  flags = new Map(readPreference('marks:' + storageId));
-  sizes = new Map(readPreference('sizes:' + storageId));
+  clipboard.connect(storageId);
+  flags = new Map(readPreference(marksKey));
+  sizes = new Map(readPreference(sizesKey));
   library = root;
   select(null);
-  const preferences = readPreference('studio:' + storageId) ?? {};
+  const preferences = readPreference(studioKey) ?? {};
   pins.ariaPressed = preferences.pins !== false;
   if ([...compareMode.options].some(o => o.value === preferences.comparison))
     compareMode.value = preferences.comparison;
@@ -726,35 +642,37 @@ function openLibrary(root, folders) {
   setPlayback(preferences.stopped === true);
   folder = preferences.folder === trash || known.has(preferences.folder) ? preferences.folder : '';
   if (folder !== trash) expandTo(parentPath(folder));
-  sidebar.hidden = main.clientWidth <= narrow || preferences.hidden === true;
-  menu.ariaExpanded = !sidebar.hidden;
+  showSidebar(main.clientWidth > narrow && preferences.hidden !== true, true);
   for (const input of document.getElementsByName('background')) {
     if (input.value === preferences.background) input.checked = true;
   }
   return loadLayout();
 }
 
-// On (re)connect the server sends the full index. Later messages contain edits
-// and deletions only, so an ordinary save leaves other previews running.
 // Keep Live Sync behind the local operation until its selection and history are ready.
 let writing = false;
 async function changeFiles(work, failure, button) {
-  if (writing || replaying) return notify('A file operation is still in progress');
+  if (writing) {
+    if (!failure) throw Error('Busy');
+    return notify('A file operation is still in progress');
+  }
   writing = true;
   if (button) button.disabled = true;
   try {
     return await work();
   } catch (error) {
+    if (!failure) throw error;
     notify(error.status === 409 ? 'Files changed. Check Live sync and try again.' : failure);
     return false;
   } finally {
     if (button) button.disabled = false;
     writing = false;
+    flushConflicts();
     resumeUpdates();
   }
 }
 function updatesBlocked() {
-  return document.hidden || pan || region || filling || presenting || writing || replaying;
+  return document.hidden || drag || filling || presenting || writing;
 }
 const deferred = [];
 let filling = false;
@@ -766,7 +684,7 @@ function resumeUpdates() {
       if (batch.changes) batch.assets = [...batch.changes.values()];
       updateLibrary(batch);
     }
-    if (measured.size && !galleryView) applyMeasurements();
+    if (measured.size && !stage) applyMeasurements();
   });
 }
 events.onmessage = ({ data }) => {
@@ -854,9 +772,7 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, remainin
     tile.asset = asset;
     if (isNote(tile) && tile.folder !== trash) {
       const wasLinked = tile.note?.links.some(targetOf);
-      tile.note = readNote(asset.excerpt ?? '');
-      tile.note.partial = !!asset.partial;
-      if (!asset.partial) tile.note.original = asset.excerpt;
+      tile.note = { ...readNote(asset.excerpt), partial: asset.partial, original: asset.partial ? undefined : asset.excerpt };
       if (asset.partial && !tile.note.header && asset.excerpt.startsWith('Status: ')) {
         completeNote(tile).then(() => { indexNotes(); filter(); }).catch(() => notify('Note unavailable'));
       }
@@ -881,8 +797,8 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, remainin
     }
     if (tile.flags.track && tile.folder !== trash && !isNote(tile)) captureLater(tile);
   }
-  if (removed && $('#context').matches(':popover-open')) $('#context').hidePopover();
-  if (orderChanged) savePreference(orderKey(folder), ranks);
+  if (removed) $('#context').hidePopover();
+  if (orderChanged) savePreference(keysFor().order, ranks);
   if (deleted && deletedFolders.dataset.revision !== trashRevision) {
     deletedFolders.dataset.revision = trashRevision;
     deletedFolders.replaceChildren(
@@ -897,14 +813,11 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, remainin
       })
     );
   }
-  if (comparison && comparison.items.some(t => !t.isConnected || (t.originTile && !t.originTile.isConnected))) setView();
+  if (stage?.items?.some(t => !t.isConnected || (t.originTile && !t.originTile.isConnected))) setView();
   if (added || removed || folders) {
     updateFolders(added, folders);
     if (folder && folder !== trash && !collections.has(folder)) openFolder('');
-    else {
-      markFolder();
-      filter();
-    }
+    else filter();
   } else if (refilter) filter();
   if (comments.length || changedNotes.length) {
     if (removed || added || folders) indexNotes();
@@ -917,6 +830,10 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, remainin
     openLink();
   }
   if (pendingSelection) selectPaths(pendingSelection);
+}
+
+function selectionInOrder() {
+  return [...selectionSet].sort((a, b) => a.index - b.index);
 }
 
 function selectPaths(paths) {
@@ -939,7 +856,7 @@ function selectPaths(paths) {
 
 function select(tile, { ctrlKey, metaKey, shiftKey } = {}) {
   pendingSelection = null;
-  const extend = tile && !galleryView;
+  const extend = tile && !stage;
   const next = new Set(extend && (ctrlKey || metaKey) ? selectionSet : null);
   if (extend && shiftKey && anchor) {
     const first = Math.min(anchor.index, tile.index), last = Math.max(anchor.index, tile.index);
@@ -952,27 +869,25 @@ function select(tile, { ctrlKey, metaKey, shiftKey } = {}) {
 }
 
 function updateSelection(next, current) {
-  for (const tile of selectionSet) if (!next.has(tile)) {
-    tile.button.ariaPressed = false;
-    if (tile.tree) tile.tree.ariaPressed = false;
+  function mark(tile, active) {
+    tile.button.ariaPressed = active;
+    if (tile.tree) tile.tree.ariaPressed = active;
+    if (active && !drag?.box && onscreen.has(tile.art)) handles(tile);
   }
-  for (const tile of next) if (!selectionSet.has(tile)) {
-    tile.button.ariaPressed = true;
-    if (tile.tree) tile.tree.ariaPressed = true;
-    if (onscreen.has(tile.art) && !pan?.box) handles(tile);
-  }
-  if ((current !== selected || next.size !== 1) && (picks.length || pendingPick || region)) clearReference();
+  for (const tile of selectionSet) if (!next.has(tile)) mark(tile, false);
+  for (const tile of next) if (!selectionSet.has(tile)) mark(tile, true);
+  if ((current !== selected || next.size !== 1) && (picks.length || pendingPick || drag?.region)) clearReference();
   selectionSet = next;
   selected = next.has(current) ? current : next.values().next().value;
   // Expanding the source during a drag would move the folder under the pointer.
-  if (!pan?.box) followSelection();
-  if (!selected && galleryView) return setView();
-  if (galleryView && !comparison) designLink();
+  if (!drag?.box) followSelection();
+  if (!selected && stage) return setView();
+  if (inFocus()) designLink();
   updateSelectionTools();
 }
 
 function followSelection() {
-  const follow = selected && !pan?.moved && selected.folder !== trash;
+  const follow = selected && !drag?.event && selected.folder !== trash;
   const opened = follow && expandTo(selected.folder);
   if (opened) renderTree();
   if (follow && !sidebar.hidden) selected.tree?.scrollIntoView({ block: 'nearest' });
@@ -994,8 +909,8 @@ function selectionActions() {
     count, single, deleted,
     design: !!designs && !deleted,
     focus: single && (!deleted || !isNote(selected)),
-    compare: !!comparison || (!galleryView && designs >= 2),
-    arrange: !galleryView && !deleted && movable >= 2,
+    compare: stage ? !!stage.items : designs >= 2,
+    arrange: !stage && !deleted && movable >= 2,
     distribute: movable >= 3,
     canExport: single && !picks.length && !isNote(selected) && !selected.asset.image
   };
@@ -1003,7 +918,7 @@ function selectionActions() {
 
 function updateSelectionTools() {
   const { count, single, deleted, focus, compare, arrange, canExport } = selectionActions();
-  if (formats.matches(':popover-open')) formats.hidePopover();
+  formats.hidePopover();
   preview.disabled = !focus;
   selection.disabled = !library;
   copyAI.disabled = copyButton.disabled = !count;
@@ -1015,11 +930,11 @@ function updateSelectionTools() {
   restore.hidden = !deleted || !count;
   $('#design-link').hidden = !!selected?.revision || deleted;
 
-  const back = galleryView && !comparison;
-  const edit = !galleryView && single && isNote(selected);
-  preview.ariaLabel = back ? 'Canvas' : edit ? 'Edit note' : comparison ? 'Open active design in Focus' : 'Focus';
+  const back = inFocus();
+  const edit = !stage && single && isNote(selected);
+  preview.ariaLabel = back ? 'Canvas' : edit ? 'Edit note' : stage?.items ? 'Open active design in Focus' : 'Focus';
   preview.title = preview.ariaLabel + (back ? ' (Esc)' : ' (F)');
-  preview.setAttribute('aria-keyshortcuts', back ? 'Escape F' : 'F');
+  preview.ariaKeyShortcuts = back ? 'Escape F' : 'F';
   preview.querySelector('use').setAttribute('href', back ? '#grid' : edit ? '#note-icon' : '#expand');
 
   noteButton.title = picks.length && tool === 'select' ? 'Add note to selection (N)' : 'Notes (N) · Click a target or drag a region';
@@ -1029,22 +944,17 @@ function updateSelectionTools() {
   selection.querySelector('bdi').textContent = label;
   selection.title = (count > 1 ? 'Copy paths' : 'Copy path') + ' (' + mod + '+Shift+C) · ' + label;
   copyAI.title = count ? 'Copy a prompt for ' + label : 'Copy to AI';
-  let action = 'Download';
   if (single) {
     const { image, format } = selected.asset;
     const source = image ? 'image' : isNote(selected) ? 'Markdown' : format.toUpperCase();
     copyButton.title = picks.length ? 'Copy selection' : 'Copy ' + source;
-    action = picks.length ? 'Download selection' : 'Download original';
-  } else {
-    copyButton.title = count ? 'Copy original sources' : 'Copy';
-    if (count) action = 'Download ' + count + ' originals as ZIP';
-  }
-  downloadButton.title = downloadButton.ariaLabel = count ? action + ' (' + mod + '+Shift+D)' : action;
+  } else copyButton.title = count ? 'Copy original sources' : 'Copy';
+  const action = single ? (picks.length ? 'selection' : 'original') : count + ' originals as ZIP';
+  downloadButton.title = downloadButton.ariaLabel = count ? 'Download ' + action + ' (' + mod + '+Shift+D)' : 'Download';
   downloadButton.querySelector('span').textContent = count > 1 ? 'Download ZIP' : 'Download';
 }
 
-function filter(reset = false) {
-  checkPlacement = true;
+function filter({ reset = false, restore = false } = {}) {
   const query = normalize(search.value.trim());
   let showDeleted = false;
   if (folder === trash) {
@@ -1062,20 +972,20 @@ function filter(reset = false) {
     tile.key ??= normalize(tile.asset.title + ' ' + tile.title);
     return tile.key.includes(query);
   };
-  const previous = new Map(groups.map(group => [group.path, group]));
+  const byPath = new Map(groups.map(group => [group.path, group]));
   const previousTiles = visible;
-  const paths = folder ? [folder] : ['', ...folderOrder];
+  const paths = folder ? [folder] : ['', ...collections.keys()];
   const rank = tile => ranks.get(tile.title) ?? Infinity;
-  const sectionsByPath = new Map();
+  groups = [];
   visible = [];
   let designs = 0;
   // Walk in explorer order. A hidden branch contributes to its parent's count only.
   for (const path of paths) {
     const parent = !folder && parentPath(path);
-    const ancestor = parent && sectionsByPath.get(parent);
+    const ancestor = parent && byPath.get(parent);
     const hidden = ancestor && (ancestor.hidden || ancestor.closed);
     const closed = !free && !folder && !query && collapsed.has(path);
-    const group = previous.get(path) ?? { path };
+    const group = byPath.get(path) ?? { path };
     const items = [];
     let count = 0;
     for (const tile of filesByFolder.get(path) ?? []) {
@@ -1086,11 +996,12 @@ function filter(reset = false) {
     if (ranks.size) items.sort((a, b) => rank(a) - rank(b));
     if (group.items?.length !== items.length || items.some((tile, i) => tile !== group.items[i])) group.coords = null;
     Object.assign(group, { items, count, closed, hidden });
-    sectionsByPath.set(path, group);
+    byPath.set(path, group);
+    groups.push(group);
     for (const tile of items) {
       if (!isNote(tile)) designs++;
+      if (tile.hidden || restore) restoreSize(tile);
       if (tile.hidden) {
-        if (tile.index != null && !free && !tile.manual && !tile.flags.size) restoreSize(tile);
         tile.hidden = false;
         renderer.observer.observe(tile.art);
       }
@@ -1098,11 +1009,11 @@ function filter(reset = false) {
       visible.push(tile);
     }
   }
-  if (!folder) for (const path of folderOrder.toReversed()) {
-    const parent = parentPath(path);
-    if (parent && sectionsByPath.has(parent)) sectionsByPath.get(parent).count += sectionsByPath.get(path).count;
+  if (!folder) for (let i = groups.length - 1; i >= 0; i--) {
+    const group = groups[i], parent = parentPath(group.path);
+    if (parent && byPath.has(parent)) byPath.get(parent).count += group.count;
   }
-  groups = [...sectionsByPath.values()].filter(group => group.count && !group.hidden);
+  groups = groups.filter(group => group.count && !group.hidden);
   for (const tile of previousTiles) {
     if (visible[tile.index] === tile || !tile.isConnected) continue;
     tile.hidden = true;
@@ -1113,7 +1024,7 @@ function filter(reset = false) {
   noteButton.hidden = noteButton.disabled = folder === trash;
   playback.disabled = !visible.length;
   layoutButton.disabled = !groups.length;
-  layout();
+  layout(true);
   if (reset) select(null);
   else if (!selected) updateSelectionTools();
   else {
@@ -1130,32 +1041,27 @@ function showEmptyState(query) {
   const start = !query && folder !== trash;
   $('#starter').hidden = $('#empty .illustration').hidden = !start;
   $('#clear-search').hidden = !query;
-  const title = $('#empty-title');
-  const hint = $('#empty-hint');
-  if (query) {
-    title.textContent = 'No matching assets';
-    hint.textContent = 'Try a different name or folder.';
-  } else if (folder === trash) {
-    title.textContent = 'Trash is empty';
-    hint.textContent = 'Deleted designs and folders will appear here.';
-  } else {
+  const title = $('#empty-title'), hint = $('#empty-hint');
+  if (start) {
     title.textContent = folder ? 'Design in this folder' : 'Create your first design';
     hint.textContent = 'Open this project in your AI agent and paste the prompt in chat. Your design appears here when the agent saves it.';
     $('#destination').textContent = designFolder();
-    $('#destination').title = designInstructions(designFolder());
+    $('#destination').title = prompts.designInstructions(designFolder());
+  } else {
+    title.textContent = query ? 'No matching assets' : 'Trash is empty';
+    hint.textContent = query ? 'Try a different name or folder.' : 'Deleted designs and folders will appear here.';
   }
 }
 
 // Keep the same live documents while changing each preview's actual CSS viewport.
-const sizeKey = (path, scope = folder) => path + '\0' + scope;
 function setTileSize(tile, w, h, scale = tile.scale ?? 1) {
   if (tile.w === w && tile.h === h && tile.scale === scale) return;
-  if (tile.art && !galleryView) {
+  if (tile.w != null && tile.art && !stage) {
     stills.delete(tile.asset);
     tile.art.failed = null;
     tile.art.querySelector('canvas')?.remove();
     renderer.cancel(tile.art);
-    if (onscreen.has(tile.art) && !pan) renderer.schedule();
+    if (onscreen.has(tile.art) && !drag) renderer.schedule();
   }
   if (tile.group) tile.group.coords = null;
   tile.w = w;
@@ -1167,7 +1073,7 @@ function setTileSize(tile, w, h, scale = tile.scale ?? 1) {
   tile.dataset.size = Math.round(w / scale) + ' × ' + Math.round(h / scale) + ' · ' + Math.round(scale * 100) + '%';
 }
 function restoreSize(tile) {
-  const size = sizes.get(sizeKey(tile.title)) ?? sizes.get(tile.title);
+  const size = sizes.get(sizeKey(tile.title, folder)) ?? sizes.get(tile.title);
   tile.manual = !!size?.length;
   const initial = tile.asset.format === 'html' ? [360, 216, 0.75] : defaultSize;
   const [w, h, scale = 1] = tile.manual ? size : (tile.natural ?? initial);
@@ -1186,7 +1092,7 @@ function previewSize(w, h, html = false) {
 }
 
 function measurePreview(tile, [w, h], message) {
-  if (galleryView || tile.manual || tile.flags.size) return;
+  if (stage || tile.manual || tile.flags.size) return;
   const html = tile.asset.format === 'html';
   const limit = html ? 1000000 : 100000;
   if (![w, h].every(n => Number.isFinite(n) && n > 0 && n < limit)) return;
@@ -1213,7 +1119,7 @@ const measured = new Map();
 function applyMeasurements() {
   cancelAnimationFrame(autoFrame);
   autoFrame = null;
-  if (!measured.size || pan || region || galleryView) return;
+  if (!measured.size || drag || stage) return;
   for (const [tile, recheck] of measured) {
     if (!tile.isConnected || !tile.natural || tile.manual || tile.flags.size) continue;
     const [w, h, scale] = tile.natural;
@@ -1232,46 +1138,23 @@ function applyMeasurements() {
   measured.clear();
   layout();
 }
-function avoid(tile) {
-  if (tile.flags.position) { checkPlacement = true; return; }
-  if (!positions.has(tile.title) || tile.hidden) return;
-  const { dx, dy } = settle(
-    [tile],
-    visible.filter(t => t !== tile)
-  );
-  if (dx || dy) {
-    place(tile, tile.x + dx, tile.y + dy, tile.layer);
-    positions.set(tile.title, [tile.x, tile.y]);
-    savePositions();
-  }
-}
 function savePreference(key, value, previous) {
   try { writePreference(key, value, previous); }
   catch { notify('Could not save canvas preferences'); }
 }
-const viewKey = scope => 'view:' + storageId + '/' + scope;
-const positionKey = scope => 'positions:' + storageId + '/' + scope;
-const orderKey = scope => 'order:' + storageId + '/' + scope;
-const folderKey = 'folders:' + storageId;
-const savePositions = () => savePreference(positionKey(folder), positions);
-const saveSizes = () => savePreference('sizes:' + storageId, sizes);
-const saveFlags = () => savePreference('marks:' + storageId, flags);
-
 function loadLayout() {
-  const view = readPreference(viewKey(folder));
-  ranks = new Map(readPreference(orderKey(folder)));
-  positions = new Map(readPreference(positionKey(folder)));
+  const keys = keysFor();
+  const view = readPreference(keys.view);
+  ranks = new Map(readPreference(keys.order));
+  positions = new Map(readPreference(keys.positions));
   free = view?.free === true;
-  for (const tile of tiles.values()) restoreSize(tile);
   return view;
 }
 
 // Apply a batch once, preserving insertion order (also the stacking order in Free).
-function followPaths(moves, directory = '') {
+function followPaths(moves, directory = false) {
   if (!moves.size) return;
-  const renamed = path => directory && path?.startsWith(directory + '/')
-    ? moves.get(directory) + path.slice(directory.length)
-    : moves.get(path) ?? path;
+  const renamed = path => directory ? movedPath(path, moves) : moves.get(path) ?? path;
   for (const link of references) {
     if (!link.file.startsWith(library)) continue;
     const file = library + renamed(link.file.slice(library.length));
@@ -1293,23 +1176,19 @@ function followPaths(moves, directory = '') {
     if (changed) savePreference(key, updated, previous);
     return changed ? updated : current;
   }
-  flags = remap('marks:' + storageId, flags);
-  sizes = remap('sizes:' + storageId, sizes, key => {
+  flags = remap(marksKey, flags);
+  sizes = remap(sizesKey, sizes, key => {
     const [path, scope] = key.split('\0');
     const next = renamed(path);
     if (next === path) return key;
-    if (scope === undefined) return next;
     return sizeKey(next, scope === parentPath(path) ? parentPath(next) : renamed(scope));
   });
   // Trashing a file leaves its board slot available for Restore.
   const [first, destination] = moves.entries().next().value;
   if (folderOf(first) === trash || folderOf(destination) === trash) return;
 
-  for (const tile of selectionSet) {
-    if (renamed(tile.title) === tile.title) continue;
-    pendingSelection = Array.from(selectionSet, item => renamed(item.title));
-    break;
-  }
+  if ([...selectionSet].some(tile => renamed(tile.title) !== tile.title))
+    pendingSelection = Array.from(selectionSet, tile => renamed(tile.title));
   const scopes = new Set(['']);
   if (directory) {
     expanded = new Set([...expanded].map(renamed));
@@ -1318,166 +1197,228 @@ function followPaths(moves, directory = '') {
     remap(folderKey);
   } else for (const path of moves.keys()) scopes.add(parentPath(path));
   for (const scope of scopes) {
-    const next = renamed(scope);
-    const view = readPreference(viewKey(scope));
-    if (view && (next !== scope || renamed(view.active) !== view.active)) {
+    const from = keysFor(scope), to = keysFor(renamed(scope));
+    const view = readPreference(from.view);
+    if (view && (from.view !== to.view || renamed(view.active) !== view.active)) {
       view.active = renamed(view.active);
-      savePreference(viewKey(next), view, viewKey(scope));
+      savePreference(to.view, view, from.view);
     }
     const active = scope === folder;
-    const points = remap(positionKey(next), active ? positions : null, renamed, positionKey(scope));
-    const updatedRanks = remap(orderKey(next), active ? ranks : null, renamed, orderKey(scope));
-    if (active) {
-      positions = points;
-      ranks = updatedRanks;
-    }
+    const points = remap(to.positions, active ? positions : null, renamed, from.positions);
+    const order = remap(to.order, active ? ranks : null, renamed, from.order);
+    if (active) [positions, ranks] = [points, order];
   }
   folder = renamed(folder);
   if (directory) saveSoon();
 }
 
+function replay(forward = false) {
+  if (!(forward ? redo : undo).length || updatesBlocked()) return;
+  setView();
+  return changeFiles(async () => {
+    await replayOperation(forward);
+    notify(forward ? 'Redone' : 'Undone');
+  }, 'History stopped · File or workspace changed. Check Live sync.');
+}
+// Record only the first and last values touched by a synchronous edit, including
+// automatic collision corrections. Pointer moves never enter the journal.
+let layoutEdit;
+function setGeometry(map, key, value, raise = false) {
+  const before = map.get(key);
+  if (!raise && before?.length === value.length && value.every((n, i) => n === before[i])) return;
+  if (layoutEdit) {
+    const diff = map === positions ? layoutEdit.points : layoutEdit.dimensions;
+    const change = diff.get(key) ?? [before];
+    if (raise) diff.delete(key);
+    change[1] = value;
+    diff.set(key, change);
+  }
+  if (raise) map.delete(key); // Insertion order is the stacking order.
+  map.set(key, value);
+}
+
+function editLayout(edit, { files, reconcile = false } = {}) {
+  const scope = folder, mode = free, view = camera();
+  const points = new Map(), dimensions = new Map();
+  layoutEdit = { points, dimensions };
+  try {
+    edit();
+    if (mode !== free) filter({ restore: !free });
+    else layout(reconcile);
+  } finally {
+    layoutEdit = null;
+  }
+  const nextMode = free, nextView = camera();
+  function save() {
+    if (points.size) savePreference(keysFor().positions, positions);
+    if (dimensions.size) savePreference(sizesKey, sizes);
+    remember(true);
+  }
+  function apply(forward) {
+    if (folder !== scope || search.value) openFolder(scope);
+    for (const [map, diff, lock] of [[positions, points, 'position'], [sizes, dimensions, 'size']]) {
+      for (const [key, values] of diff) {
+        const path = key.split('\0')[0];
+        if (flags.get(path)?.[lock]) continue;
+        const value = values[Number(forward)];
+        if (value) map.set(key, value);
+        else map.delete(key);
+        if (map === sizes && tiles.has(path)) restoreSize(tiles.get(path));
+      }
+    }
+    const target = (forward ? nextMode : mode) || visible.some(t => t.flags.position && positions.has(t.title));
+    if (free === target) layout();
+    else {
+      free = target;
+      filter({ restore: true });
+    }
+    applyView(forward ? nextView : view);
+    save();
+  }
+  save();
+  if (files) trashHistory(files, true, apply);
+  else if (points.size || dimensions.size || mode !== free) record(apply);
+}
 function pinLayout() {
-  if (free && positions.size) return;
-  for (const tile of visible) if (!positions.has(tile.title)) positions.set(tile.title, [tile.x, tile.y]);
+  if (free) return;
+  for (const tile of visible) if (!positions.has(tile.title)) setGeometry(positions, tile.title, [tile.x, tile.y]);
   free = true;
-  if (groups.some(group => group.closed)) filter();
 }
 
 function toggleLayout() {
-  if (pan || galleryView) return;
+  if (drag || stage) return;
   if (free && visible.some(t => t.flags.position)) return notify('Unlock positions to regroup this workspace');
-  const before = boardState();
-  free = !free;
-  if (!free) {
-    for (const tile of tiles.values()) if (!tile.manual) restoreSize(tile);
-  } else if (!positions.size && visible.length) {
-    for (const tile of visible) positions.set(tile.title, [tile.x, tile.y]);
-    savePositions();
-  }
-  filter();
-  record(boardAction(before));
-  remember();
+  editLayout(() => {
+    if (!free && !positions.size) pinLayout();
+    else free = !free;
+  });
 }
 layoutButton.onclick = toggleLayout;
-function place(tile, x, y, layer = 0) {
+
+function place(tile, x, y, area, layer = 0) {
   if (tile.x !== x) tile.style.setProperty('--x', x + 'px');
   if (tile.y !== y) tile.style.setProperty('--y', y + 'px');
   if (tile.layer !== layer) tile.style.setProperty('--layer', layer);
   tile.x = x;
   tile.y = y;
   tile.layer = layer;
+  area.right = Math.max(area.right, x + tile.w);
+  area.bottom = Math.max(area.bottom, bottom(tile));
+  if (layer) {
+    area.left = Math.min(area.left, x);
+    area.top = Math.min(area.top, y);
+  }
 }
 
-function layoutFree() {
+// Alignment uses a fraction of the free space along the chosen axis.
+function arrange(axis, mode, items = [...selectionSet]) {
+  items = items.filter(t => !t.flags.position);
+  if (!items.length || stage) return;
+  const box = bounds(items);
+  const align = typeof mode === 'number', equal = mode === 'gaps';
+  const size = axis === 'x' ? 'w' : 'h', extra = axis === 'x' ? 0 : captionHeight;
+  const sort = align ? (axis === 'x' ? 'y' : 'x') : axis;
+  items.sort((a, b) => a[sort] - b[sort]);
+  const packed = mode === 'pack' && pack(items, Math.max(240, width - panelEdge() - gap * 2));
+  const gaps = Math.max(1, items.length - 1);
+  const used = equal && items.reduce((n, t) => n + t[size] + extra, 0);
+  const spacing = equal && Math.max(clearance, (box[size] + extra - used) / gaps);
+  const center = tile => tile[axis] + tile[size] / 2;
+  const first = center(items[0]), last = center(items.at(-1));
+  const moving = new Set(items);
+  const resolve = placement(visible.filter(t => !moving.has(t)).map(freeBounds), items.length);
+  editLayout(() => {
+    pinLayout();
+    let start = box[axis];
+    items.forEach((tile, i) => {
+      const rect = { x: tile.x, y: tile.y, w: tile.w, h: tile.h };
+      if (packed) {
+        rect.x = box.x + packed[i][0];
+        rect.y = box.y + packed[i][1];
+      } else if (align) rect[axis] = box[axis] + (box[size] - tile[size]) * mode;
+      else if (equal) {
+        rect[axis] = start;
+        start += tile[size] + extra + spacing;
+      } else rect[axis] = first + (last - first) * i / gaps - tile[size] / 2;
+      setGeometry(positions, tile.title, resolve(rect, align ? axis : ''));
+    });
+  });
+}
+
+function layoutFree(available, reconcile) {
+  // Locked tiles block placements regardless of their stacking order.
+  const locked = reconcile && visible.filter(t => t.flags.position && positions.has(t.title)).map(freeBounds);
+  const resolve = locked && placement(locked, visible.length);
   let layer = 0, changed = false;
-  boardLeft = boardTop = boardWidth = boardHeight = 0;
-  // Resolve against locked positions first, even when their tiles are drawn last.
-  const placed = checkPlacement && visible.filter(t => t.flags.position && positions.has(t.title)).map(freeBounds);
-  const index = placed && visible.length > 100 ? spatialIndex(placed) : null;
-  function position(tile, x, y) {
-    place(tile, x, y, ++layer);
-    boardLeft = Math.min(boardLeft, x);
-    boardTop = Math.min(boardTop, y);
-    boardWidth = Math.max(boardWidth, x + tile.w);
-    boardHeight = Math.max(boardHeight, bottom(tile));
-  }
-  // Insertion order keeps the most recently dragged designs in front.
   for (const [path, point] of positions) {
     const tile = tiles.get(path);
     if (!tile || tile.hidden) continue;
-    let [x, y] = point;
-    if (placed && !tile.flags.position) {
-      const { dx, dy } = settle([{ x, y, w: tile.w, h: tile.h }], placed, 0, 0, '', index);
-      if (dx || dy) {
-        x += dx;
-        y += dy;
-        positions.set(path, [x, y]);
-        changed = true;
-      }
-      placed.push(tile);
+    const next = resolve && !tile.flags.position ? resolve(freeBounds(tile)) : point;
+    if (next[0] !== point[0] || next[1] !== point[1]) {
+      setGeometry(positions, path, next);
+      changed = true;
     }
-    position(tile, x, y);
-    if (!tile.flags.position) index?.add(tile);
+    place(tile, next[0], next[1], extent, ++layer);
   }
-  checkPlacement = false;
-  // Reuse the grouped layout for new files below the existing board.
   if (layer < visible.length) {
     const additions = visible.filter(t => !positions.has(t.title));
-    const top = layer ? boardHeight + gap : 0;
-    const points = pack(additions, Math.max(minWidth, width - panelEdge() - 2 * gap), gap);
-    additions.forEach((tile, i) => {
-      const [x, y] = points[i];
-      position(tile, x, y + top);
-      positions.set(tile.title, [x, y + top]);
+    const top = layer ? extent.bottom + gap : 0;
+    pack(additions, available).forEach(([x, y], i) => {
+      const tile = additions[i];
+      place(tile, x, y + top, extent, ++layer);
+      setGeometry(positions, tile.title, [x, y + top]);
     });
     changed = true;
   }
-  if (changed) savePositions();
-  sizeCanvas();
+  if (changed && !layoutEdit) savePreference(keysFor().positions, positions);
 }
 
-function layout() {
-  if (comparison) return layoutView();
-  const grouped = !free;
-  if (layoutButton.ariaPressed !== String(grouped)) {
-    layoutButton.ariaPressed = grouped;
-    layoutButton.title = grouped ? 'Grouped · Switch to free layout' : 'Free · Group by folder';
-    layoutButton.querySelector('use').setAttribute('href', grouped ? '#grid' : '#free-layout');
+function layoutGrouped(available) {
+  for (const group of groups) {
+    const { items, heading } = group;
+    const top = extent.bottom;
+    const repack = !group.coords || group.width !== available;
+    if (repack || group.top !== top || items[0]?.layer || group.scope !== folder) {
+      if (!folder) heading.style.top = top + 'px';
+      const y = top + (folder ? 0 : 36);
+      if (repack) {
+        group.coords = pack(items, available);
+        if (width <= narrow && group.coords.every(([x]) => !x)) {
+          group.coords.forEach((point, i) => point[0] = Math.max(0, Math.round((available - items[i].w) / 2)));
+        }
+      }
+      Object.assign(group, { top, scope: folder, width: available, right: 0, bottom: y });
+      group.coords.forEach(([x, dy], i) => {
+        const tile = items[i];
+        tile.group = group;
+        place(tile, x, y + dy, group);
+      });
+    }
+    extent.right = Math.max(extent.right, group.right);
+    extent.bottom = group.bottom + (items.length ? rowGap() : 0);
+  }
+}
+
+function layout(reconcile = false) {
+  if (stage?.items) return layoutView();
+  if (!free && drag?.axis) return;
+  if (layoutButton.ariaPressed !== String(!free)) {
+    layoutButton.ariaPressed = !free;
+    layoutButton.title = free ? 'Free · Group by folder' : 'Grouped · Switch to free layout';
+    layoutButton.querySelector('use').setAttribute('href', free ? '#free-layout' : '#grid');
   }
   gallery.classList.toggle('show-folders', free && !folder);
   sections.hidden = free || !!folder;
-  if (free) return layoutFree();
-  checkPlacement = true;
-  boardLeft = boardTop = 0;
-  if (pan?.axis) return;
-  boardWidth = boardHeight = 0;
+  extent.left = extent.top = extent.right = extent.bottom = 0;
   const available = Math.max(minWidth, width - panelEdge() - gap * 2);
-  for (const group of groups) {
-    const { items, heading } = group;
-    if (group.coords && group.top === boardHeight && group.width === available && !items[0]?.layer && group.scope === folder) {
-      boardHeight = group.bottom + rowGap();
-      boardWidth = Math.max(boardWidth, group.right);
-      continue;
-    }
-    group.top = boardHeight;
-    group.scope = folder;
-    if (!folder) {
-      heading.style.top = boardHeight + 'px';
-      boardHeight += 36;
-      if (!items.length) {
-        group.bottom = boardHeight;
-        group.right = 0;
-        continue;
-      }
-    }
-    const y = boardHeight;
-    if (group.width !== available || !group.coords) {
-      group.width = available;
-      group.coords = pack(items, available, gap);
-      // Only center a single column. Keep packed rows and manual coordinates intact.
-      const column = width <= narrow && group.coords.every(([x]) => x === 0);
-      if (column) group.coords.forEach((point, i) => {
-        point[0] = Math.max(0, Math.round((available - items[i].w) / 2));
-      });
-      for (const tile of items) tile.group = group;
-    }
-    group.right = 0;
-    group.coords.forEach(([x, dy], i) => {
-      const tile = items[i];
-      place(tile, x, y + dy);
-      group.right = Math.max(group.right, x + tile.w);
-      boardHeight = Math.max(boardHeight, bottom(tile));
-    });
-    group.bottom = boardHeight;
-    boardWidth = Math.max(boardWidth, group.right);
-    boardHeight += rowGap();
-  }
+  if (free) layoutFree(available, reconcile);
+  else layoutGrouped(available);
   sizeCanvas();
 }
 
 sections.onclick = ({ target }) => {
   const button = target.closest('button');
-  if (!button || pan) return;
+  if (!button || drag) return;
   const { path } = button.parentElement.dataset;
   if (button === button.parentElement.firstElementChild) toggleFolder(path, true);
   else openFolder(path);
@@ -1485,70 +1426,64 @@ sections.onclick = ({ target }) => {
 
 function commitSize(tile, auto = false) {
   if (tile.flags.size) return;
-  const before = boardState([tile.title], true);
-  const { x, y, w, h } = tile;
-  if (auto) {
-    sizes.set(sizeKey(tile.title), []);
-    tile.natural = null;
-    tile.measuredURL = null;
-    restoreSize(tile);
-    if (onscreen.has(tile.art)) syncArt(tile.art, true);
-  } else {
-    sizes.set(sizeKey(tile.title), [w, h, tile.scale]);
-    tile.manual = true;
-  }
-  saveSizes();
-  if (free) avoid(tile);
+  const { x, y, w, h, scale, title } = tile;
+  editLayout(() => {
+    setGeometry(sizes, sizeKey(title, folder), auto ? [] : [w, h, scale]);
+    if (auto) {
+      tile.natural = tile.measuredURL = null;
+      restoreSize(tile);
+      if (onscreen.has(tile.art)) syncArt(tile.art, true);
+    } else tile.manual = true;
+    if (free && !tile.flags.position && positions.has(title) && !tile.hidden) {
+      const { dx, dy } = settle([tile], visible.filter(t => t !== tile));
+      if (dx || dy) setGeometry(positions, title, [x + dx, y + dy]);
+    }
+  }, { reconcile: tile.flags.position });
   if (tile.anchors?.length) refreshPins(tile);
-  layout();
-  record(boardAction(before));
-  if (x !== tile.x || y !== tile.y) viewport.scrollBy(((tile.x - x) * zoom) / 100, ((tile.y - y) * zoom) / 100);
+  if (x !== tile.x || y !== tile.y) viewport.scrollBy((tile.x - x) * zoom / 100, (tile.y - y) * zoom / 100);
   renderer.schedule();
 }
 
 function adjustSize(tile, axis, w, h, dx, dy, proportional) {
   if (tile.flags.size) return;
-  const dw = axis.includes('x') ? dx : 0;
-  const dh = axis.includes('y') ? dy : 0;
+  if (!axis.includes('x')) dx = 0;
+  if (!axis.includes('y')) dy = 0;
+  if (drag && (proportional || drag.event.altKey)) drawGuides([]);
   if (proportional) {
-    const scale = 1 + (Math.abs(dw / w) > Math.abs(dh / h) ? dw / w : dh / h);
-    const bounded = Math.max(minWidth / w, minHeight / h, Math.min(scale, maxSize / w, maxSize / h));
-    setTileSize(tile, Math.round(w * bounded), Math.round(h * bounded));
-  } else {
-    setTileSize(
-      tile,
-      Math.max(minWidth, Math.min(maxSize, Math.round(w + dw))),
-      Math.max(minHeight, Math.min(maxSize, Math.round(h + dh)))
-    );
+    const scale = 1 + (Math.abs(dx / w) > Math.abs(dy / h) ? dx / w : dy / h);
+    const fit = Math.max(minWidth / w, minHeight / h, Math.min(scale, maxSize / w, maxSize / h));
+    return setTileSize(tile, Math.round(w * fit), Math.round(h * fit));
   }
+  const clamp = (value, min) => Math.max(min, Math.min(maxSize, Math.round(value)));
+  w = clamp(w + dx, minWidth);
+  h = clamp(h + dy, minHeight);
+  if (drag && !drag.event.altKey) {
+    const match = snapToNeighbors({ x: tile.x, y: tile.y, w, h }, axis);
+    w = clamp(w + match.x, minWidth);
+    h = clamp(h + match.y, minHeight);
+  }
+  setTileSize(tile, w, h);
 }
 
 function neighbors(box, items) {
   if (items.length < 100) return items;
-  pan.grid ??= spatialIndex(items);
-  return pan.grid.near(box, Math.max(600, 50000 / zoom));
+  drag.grid ??= spatialIndex(items);
+  return drag.grid.near(box, Math.max(600, 50000 / zoom));
 }
-function resizeFrame() {
-  const { tile, axis, w, h, event, startX, startY } = pan;
-  pan.frame = 0;
-  const dx = (event.clientX - startX) * 100 / zoom;
-  const dy = (event.clientY - startY) * 100 / zoom;
-  adjustSize(tile, axis, w, h, dx, dy, event.shiftKey);
-  if (!event.shiftKey && !event.altKey) {
-    const others = pan.others ??= visible.filter(t => t !== tile);
-    const match = snap(tile, neighbors(tile, others), 600 / zoom, axis);
-    adjustSize(tile, axis, tile.w, tile.h, match.x, match.y);    drawGuides(match.guides);
-  } else drawGuides([]);
+function snapToNeighbors(box, axis) {
+  const others = drag.others ??= visible.filter(t => !selectionSet.has(t));
+  const match = snap(box, neighbors(box, others), 600 / zoom, axis);
+  drawGuides(match.guides);
+  return match;
 }
-
 function sizeCanvas(extending = false) {
-  const w = galleryView ? designWidth : boardWidth;
-  const h = galleryView ? designHeight : boardHeight;
+  const w = stage?.size?.w ?? extent.right;
+  const h = stage?.size?.h ?? extent.bottom;
   const view = camera();
   // A drag can outgrow the board. Folding a section must also preserve the camera.
   const scale = zoom / 100;
-  const x = width + Math.ceil(Math.max(galleryView ? 0 : -boardLeft * scale, extending ? -view.left : 0));
-  const y = height + Math.ceil(Math.max(galleryView ? 0 : -boardTop * scale, extending ? -view.top : 0));
+  const x = width + Math.ceil(Math.max(stage ? 0 : -extent.left * scale, extending ? -view.left : 0));
+  const y = height + Math.ceil(Math.max(stage ? 0 : -extent.top * scale, extending ? -view.top : 0));
   const right = Math.max(w * scale, view.left + (extending ? width : 0));
   const bottom = Math.max(h * scale, view.top + (extending ? height : 0));
   // Keep the extra viewport fluid so a resize cannot clamp the camera before ResizeObserver runs.
@@ -1570,17 +1505,17 @@ let saveTimer, settingsPending = false;
 function remember(viewOnly = false) {
   clearTimeout(saveTimer);
   if (!library) return;
-  const view = { ...(searchView ?? galleryView?.camera ?? camera()), free };
+  const view = { ...(searchView ?? stage?.board.camera ?? camera()), free };
   if (selected && !selected.revision && !searchView && folder !== trash) view.active = selected.title;
-  savePreference(viewKey(folder), view);
+  savePreference(keysFor().view, view);
   if (viewOnly === true && !settingsPending) return;
   settingsPending = false;
-  savePreference('studio:' + storageId, {
+  savePreference(studioKey, {
     folder, stopped, expanded: [...expanded], collapsed: [...collapsed],
     pins: pins.ariaPressed === 'true',
     comparison: compareMode.value,
-    tool: galleryView?.tool ?? tool,
-    hidden: galleryView?.hidden ?? sidebar.hidden,
+    tool: stage?.board.tool ?? tool,
+    hidden: stage?.board.hidden ?? sidebar.hidden,
     background: $('input[name=background]:checked').value
   });
 }
@@ -1590,45 +1525,46 @@ function saveSoon(viewOnly = false) {
   saveTimer = setTimeout(remember, 180, viewOnly);
 }
 viewport.onscroll = () => {
-  if (!galleryView && onscreen.size) renderer.navigate();
-  if (!galleryView && !searchView) saveSoon(true);
+  if (!stage && onscreen.size) renderer.navigate();
+  if (!stage && !searchView) saveSoon(true);
 };
-window.addEventListener('pagehide', () => { remember(); renderer.suspend(); });
+window.addEventListener('pagehide', () => { remember(); renderer.suspend(); clipboard.connect(); });
+window.addEventListener('pageshow', e => {
+  if (!e.persisted) return;
+  clipboard.connect(storageId);
+  renderer.schedule();
+});
+
 backgrounds.onchange = remember;
 backgrounds.onclick = event => {
   if (event.target.matches('input')) backgrounds.hidePopover();
 };
-backgrounds.ontoggle = event => {
-  if (event.newState === 'open') positionPopover(backgrounds, $('#background').getBoundingClientRect());
-};
-formats.ontoggle = event => {
-  if (event.newState === 'open') positionPopover(formats, formatsButton.getBoundingClientRect());
-};
+for (const [panel, trigger] of [[backgrounds, $('#background')], [formats, formatsButton]]) {
+  panel.ontoggle = event => {
+    if (event.newState === 'open') positionPopover(panel, trigger.getBoundingClientRect());
+  };
+}
 history.scrollRestoration = 'manual';
 
 function resize() {
   if (presenting) return;
-  const w = viewport.clientWidth,
-    h = viewport.clientHeight;
+  const w = viewport.clientWidth, h = viewport.clientHeight;
   if (w === width && h === height) return;
   const rewrap = !free && w !== width;
   if (w !== width) $('#zoom-reset').title = w <= 520 ? 'Zoom options' : 'Reset zoom (' + mod + '+0)';
   const refit = rewrap && Math.min(w, width) < 520 + gap * 2;
   const view = camera();
-  if (width > narrow && w <= narrow && !sidebar.hidden && !pan) {
+  if (width > narrow && w <= narrow && !sidebar.hidden && !drag) {
     if (!free) view.left += panelEdge();
-    if (!review.hidden) toggleReview(false);
-    sidebar.hidden = true;
-    menu.ariaExpanded = false;
+    showSidebar(false, true);
   }
   width = w;
   height = h;
-  if (rewrap && !galleryView) {
+  if (stage) return layoutView();
+  if (rewrap) {
     if (refit) for (const tile of visible) if (!tile.manual && !tile.flags.size) restoreSize(tile);
     layout();
-  }
-  if (galleryView) return layoutView();
-  if (!rewrap) sizeCanvas();
+  } else sizeCanvas();
   viewport.scrollTo(originX + view.left, originY + view.top);
 }
 new ResizeObserver(resize).observe(viewport);
@@ -1644,7 +1580,7 @@ let zoomAnimation;
 function applyView(view, smooth = false) {
   zoomAnimation?.cancel();
   const before = smooth && view.zoom !== zoom && !reducedMotion.matches ? camera() : null;
-  if (!galleryView && zoom !== view.zoom && onscreen.size) renderer.navigate();
+  if (!stage && zoom !== view.zoom && onscreen.size) renderer.navigate();
   zoom = view.zoom;
   gallery.style.setProperty('--grip-scale', Math.min(4, 100 / zoom));
   gallery.style.transform = 'scale(' + zoom / 100 + ')';
@@ -1654,24 +1590,17 @@ function applyView(view, smooth = false) {
   sizeCanvas();
   viewport.scrollTo(originX + view.left, originY + view.top);
   if (before) {
-    const dx = viewport.scrollLeft - originX - before.left;
-    const dy = viewport.scrollTop - originY - before.top;
-    zoomAnimation = animate(
-      gallery,
-      [
-        { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + before.zoom / 100 + ')' },
-        { transform: gallery.style.transform }
-      ],
-      135
-    );
+    const { left, top } = camera();
+    const from = 'translate(' + (left - before.left) + 'px,' + (top - before.top) + 'px) scale(' + before.zoom / 100 + ')';
+    zoomAnimation = animate(gallery, [{ transform: from }, { transform: gallery.style.transform }], 135);
   }
-  if (!galleryView && !searchView) saveSoon(true);
+  if (!stage && !searchView) saveSoon(true);
 }
 
 function zoomTo(value, x = (width + panelEdge()) / 2, y = height / 2, smooth = true) {
   const next = Math.max(0.01, Math.min(400, value));
-  if (pan || next === zoom) return;
-  if (galleryView) galleryView.manualZoom = true;
+  if (drag || next === zoom) return;
+  if (stage) stage.manualZoom = true;
   const { left, top } = camera();
   applyView({ left: ((left + x) * next) / zoom - x, top: ((top + y) * next) / zoom - y, zoom: next }, smooth);
 }
@@ -1681,7 +1610,7 @@ function zoomBy(direction, x, y, smooth = true) {
 }
 function fit(items) {
   if (!visible.length) return;
-  if (comparison && selected?.revision) items = [comparison.origin];
+  if (selected?.revision) items = [selected.originTile];
   setView();
   const box = bounds(items);
   const scale = Math.min(4, (width - panelEdge() - 64) / box.w, (height - 48) / (box.h + captionHeight));
@@ -1704,65 +1633,50 @@ $('#zoom-reset').onclick = event => {
     ['Zoom in', $('#zoom-in').onclick, 'Ctrl++'],
     ['Zoom out', $('#zoom-out').onclick, 'Ctrl+−'],
     ['Reset zoom', () => zoomTo(100), 'Ctrl+0'],
-    galleryView && ['Fit view', fitView, 'Shift+1']
+    stage && ['Fit view', () => layoutView(true), 'Shift+1']
   ]);
 };
-const wheelUnit = mode => (mode === 1 ? 16 : mode === 2 ? height : 1);
 function wheelZoom({ deltaMode, deltaY }, clientX, clientY) {
   if (!deltaY) return;
   const rect = viewport.getBoundingClientRect();
-  const x = clientX - rect.left,
-    y = clientY - rect.top;
+  const x = clientX - rect.left, y = clientY - rect.top;
   // Small pixel deltas usually come from precision trackpad gestures.
   if (deltaMode === 0 && Math.abs(deltaY) < 16) {
     return zoomTo(zoom * Math.exp(-deltaY * 0.002), x, y, false);
   }
   zoomBy(-Math.sign(deltaY), x, y, false);
 }
-viewport.addEventListener(
-  'wheel',
-  event => {
-    if (event.target.closest('input')) return;
-    if (pan?.tile || pan?.box) {
-      if (pan.tile && pan.moved && !pan.axis && event.clientX < pan.panelEdge) {
-        sideFolders.scrollTop += event.deltaY * wheelUnit(event.deltaMode);
-      }
-      return event.preventDefault();
-    }
-    if (event.ctrlKey || event.metaKey) {
-      event.preventDefault();
-      return wheelZoom(event, event.clientX, event.clientY);
-    }
-    // The inspection overlay intercepts input even when the design isn't selected.
-    let tile;
-    if (galleryView && tool !== 'cursor') {
-      tile = comparison ? (event.target.closest('.tile') ?? selected) : selected;
-    } else if (picking()) {
-      const hovered = event.target.closest('.art')?.parentElement;
-      if (hovered?.asset.format === 'html' && frameWindow(hovered)) tile = hovered;
-    }
-    if (tile) {
-      event.preventDefault();
-      const factor = (wheelUnit(event.deltaMode) * 100) / zoom / visual(tile);
-      inspect('scroll', { ...point(event, tile), dx: event.deltaX * factor, dy: event.deltaY * factor }, tile);
-    } else if (!galleryView && event.shiftKey && !event.deltaX) {
-      event.preventDefault();
-      viewport.scrollBy(event.deltaY * wheelUnit(event.deltaMode), 0);
-    }
-  },
-  { passive: false }
-);
-
-function selectionInOrder() {
-  return [...selectionSet].sort((a, b) => a.index - b.index);
-}
+viewport.onwheel = event => {
+  const { target, clientX, clientY, deltaMode, deltaX, deltaY } = event;
+  if (target.closest('input')) return;
+  const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? height : 1;
+  if (drag?.tile || drag?.box) {
+    if (drag.moving && clientX < drag.panelEdge) sideFolders.scrollTop += deltaY * unit;
+    return event.preventDefault();
+  }
+  if (event.ctrlKey || event.metaKey) {
+    event.preventDefault();
+    return wheelZoom(event, clientX, clientY);
+  }
+  // Inspecting a design redirects scrolling even before selecting it.
+  const tile = target.closest('.art')?.parentElement;
+  const scroll = stage && tool !== 'cursor' ? target.closest('.tile') ?? selected
+    : picking() && tile?.asset.format === 'html' && frameWindow(tile) && tile;
+  if (scroll) {
+    event.preventDefault();
+    const factor = unit * 100 / zoom / visual(scroll);
+    inspect('scroll', { ...point(event, scroll), dx: deltaX * factor, dy: deltaY * factor }, scroll);
+  } else if (!stage && event.shiftKey && !deltaX) {
+    event.preventDefault();
+    viewport.scrollBy(deltaY * unit, 0);
+  }
+};
 
 function refreshOrder() {
   const old = Array.from(onscreen, ({ parentElement: tile }) => [tile, tile.x, tile.y]);
   filter();
   for (const [tile, x, y] of old) {
-    const dx = x - tile.x,
-      dy = y - tile.y;
+    const dx = x - tile.x, dy = y - tile.y;
     if (!dx && !dy) continue;
     if (Math.abs(dx) <= tile.w + gap && Math.abs(dy) <= tile.h + captionHeight + rowGap()) {
       animate(tile, [{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }]);
@@ -1771,11 +1685,9 @@ function refreshOrder() {
 }
 
 function reorderFolder(row, { label, after }) {
-  const source = row.firstElementChild.dataset.folder;
-  const target = label.firstElementChild.dataset.folder;
-  if (parentPath(source) !== parentPath(target) || source === target) return;
+  const source = rowPath(row), target = rowPath(label);
   const previous = new Map(readPreference(folderKey));
-  const paths = folderOrder.filter(path => path !== source);
+  const paths = [...collections.keys()].filter(path => path !== source);
   paths.splice(paths.indexOf(target) + Number(after), 0, source);
   const next = new Map(paths.map((path, i) => [path, i]));
   function apply(forward) {
@@ -1787,32 +1699,22 @@ function reorderFolder(row, { label, after }) {
   record(apply);
 }
 
-async function transfer(route, to, items) {
-  const response = await fetch(route, {
-    method: 'POST', body: JSON.stringify({ to, items, revisions: true })
-  });
-  const result = await response.json().catch(() => []);
-  if (!result.length) throw Error();
-  return { result, conflicts: response.headers.has('X-Note-Conflicts') };
-}
-
+const identity = ({ path, url }) => ({ path, url });
 function drop({ path }, moving = selectionInOrder()) {
   const external = moving.filter(tile => tile.folder !== path);
   if (!external.length) return;
-  const items = external.map(({ asset: { path, url } }) => ({ path, url }));
+  const items = external.map(tile => identity(tile.asset));
   return changeFiles(async () => {
-    const { result: placed, conflicts } = await transfer('move', path, items);
+    const placed = await mutate('move', { to: path, items, revisions: true });
     movedFiles(items, placed);
     recordFiles(items.slice(0, placed.length), placed, async (current, target) => {
       const body = current.map((item, i) => ({ ...item, to: target[i].path }));
-      const response = await mutate('relocate', 'POST', body);
-      const next = await response.json();
+      const next = await mutate('relocate', body);
       movedFiles(current, next);
       selectPaths(next.map(item => item.path));
       return next;
     });
     if (placed.length < items.length) return notify('Moved ' + placed.length + ' of ' + items.length + ' files. Check Live sync.');
-    if (conflicts) return notify('Moved · Check changed notes');
     const numbered = placed.some((item, i) => item.path !== (path && path + '/') + external[i].asset.name);
     notify('Moved to ' + (path || 'Root') + (numbered ? ' · Duplicate names numbered' : ''));
   }, 'Could not move files. Check the folder and try again.');
@@ -1822,25 +1724,20 @@ function movedFiles(before, after) {
   followPaths(new Map(after.map((item, i) => [before[i].path, item.path])));
 }
 
-const marquee = $('#marquee');
-
 function selectArea(x, y) {
-  const { bounds, startX, startY, view, box } = pan;
+  const { bounds, startX, startY, view, box } = drag;
   // The start remains fixed in board space while the canvas scrolls.
-  const current = camera();
-  const x1 = startX + view.left, y1 = startY + view.top;
-  const x2 = Math.max(pan.panelEdge, Math.min(bounds.right, x)) + current.left;
-  const y2 = Math.max(bounds.top, Math.min(bounds.bottom, y)) + current.top;
-  const left = Math.min(x1, x2) - bounds.left, top = Math.min(y1, y2) - bounds.top;
-  const w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
+  const start = canvasPoint(startX, startY, view, bounds);
+  const end = canvasPoint(Math.max(drag.panelEdge, Math.min(bounds.right, x)),
+    Math.max(bounds.top, Math.min(bounds.bottom, y)), camera(), bounds);
+  const rect = rectangle(start.x, start.y, end.x, end.y);
+  const area = { x: rect.x, y: rect.y, w: rect.width, h: rect.height };
+  const scale = zoom / 100;
   marquee.hidden = false;
   Object.assign(marquee.style, {
-    left: left + originX + 'px', top: top + originY + 'px',
-    width: w + 'px', height: h + 'px'
+    left: area.x * scale + originX + 'px', top: area.y * scale + originY + 'px',
+    width: area.w * scale + 'px', height: area.h * scale + 'px'
   });
-
-  const scale = zoom / 100;
-  const area = { x: left / scale, y: top / scale, w: w / scale, h: h / scale };
   const next = new Set(box.extend ? box.original : null);
   for (const tile of neighbors(area, visible)) {
     if (tile.x > area.x + area.w || tile.x + tile.w < area.x ||
@@ -1848,49 +1745,42 @@ function selectArea(x, y) {
     if (box.toggle && box.original.has(tile)) next.delete(tile);
     else next.add(tile);
   }
-  if (next.size === selectionSet.size && [...next].every(tile => selectionSet.has(tile))) return;
+  if (next.size === selectionSet.size && next.isSubsetOf(selectionSet)) return;
   updateSelection(next, box.current);
 }
 
-const ghost = $('#drag');
 function clearTarget() {
-  pan.target?.label.classList.remove('destination', 'insert-before', 'insert-after');
-  pan.target = null;
+  drag.target?.label.classList.remove('destination', 'insert-before', 'insert-after');
+  drag.target = null;
 }
 
 function overCanvas(x, y) {
-  const { bounds, panelEdge } = pan;
+  const { bounds, panelEdge } = drag;
   return x >= panelEdge && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
 }
 
 function targetAt(x, y) {
-  if (pan.collection) {
-    const box = pan.sideBounds;
+  if (drag.collection) {
+    const box = drag.sideBounds;
     if (x < box.left || x > box.right || y < box.top || y > box.bottom) return;
     const label = document.elementFromPoint(x, y)?.closest('.collection');
-    if (
-      !label ||
-      label === pan.collection ||
-      parentPath(label.firstElementChild.dataset.folder) !== parentPath(pan.collection.firstElementChild.dataset.folder)
-    )
-      return;
+    if (!label || label === drag.collection) return;
+    if (parentPath(rowPath(label)) !== parentPath(rowPath(drag.collection))) return;
     const rect = label.getBoundingClientRect();
     return { label, after: y > rect.top + rect.height / 2 };
   }
   if (folder === trash) return;
-  if (x >= pan.panelEdge) {
-    const { bounds, tile } = pan;
+  if (x >= drag.panelEdge) {
+    const { bounds, tile } = drag;
     if (free || folder || !overCanvas(x, y)) return;
     // Use the packed section bounds, independent of zoom and the dragged tiles.
-    const view = camera();
-    const left = (x - bounds.left + view.left) * 100 / zoom;
-    const top = (y - bounds.top + view.top) * 100 / zoom;
+    const { x: left, y: top } = canvasPoint(x, y, camera(), bounds);
     const group = groups.find(g => top >= g.top && top <= g.bottom);
     if (!group) return;
     if ((left < 0 || left > group.right) && !group.heading.contains(document.elementFromPoint(x, y))) return;
     if (group.path === tile.folder && top >= group.items[0]?.y) {
-      pan.sameFolder ??= [...selectionSet].every(t => t.folder === tile.folder);
-      if (pan.sameFolder) return;
+      drag.sameFolder ??= drag.moving.every(t => t.folder === tile.folder);
+      if (drag.sameFolder) return;
     }
     return { path: group.path, label: group.heading };
   }
@@ -1905,153 +1795,195 @@ function targetAt(x, y) {
   if (label && label.dataset.folder !== trash) return { path: label.dataset.folder, label };
 }
 
-function placeSelection(x, y) {
-  const { dx, dy } = dragPlacement(x, y, true);
-  const before = boardState(pan.moving.map(tile => tile.title));
-  const moved = pan.moving.map(tile => [tile.title, [tile.x + dx, tile.y + dy]]);
-  pinLayout();
-  for (const [path, point] of moved) {
-    positions.delete(path);
-    positions.set(path, point);
+function drawGuides(lines) {
+  while (guides.childElementCount > lines.length) guides.lastChild.remove();
+  lines.forEach(({ axis, from, to, at, label }, i) => {
+    const line = guides.children[i] ?? guides.appendChild(element('div'));
+    const vertical = axis === 'x';
+    Object.assign(line.style, {
+      left: (vertical ? at : from) + 'px',
+      top: (vertical ? from : at) + 'px',
+      width: (vertical ? 100 / zoom : to - from) + 'px',
+      height: (vertical ? to - from : 100 / zoom) + 'px'
+    });
+    if (!label) line.firstChild?.remove();
+    else if (line.textContent !== label) line.replaceChildren(element('span', label));
+  });
+}
+function dragPlacement(x, y, commit = false) {
+  const view = camera();
+  let dx = (x - drag.startX + view.left - drag.view.left) * 100 / zoom;
+  let dy = (y - drag.startY + view.top - drag.view.top) * 100 / zoom;
+  const { moving, boxBounds: box } = drag;
+  if (drag.event.altKey) drawGuides([]);
+  else {
+    const match = snapToNeighbors({ ...box, x: box.x + dx, y: box.y + dy });
+    dx += match.x;
+    dy += match.y;
   }
-  savePositions();
-  layout();
-  record(boardAction(before));
-  saveSoon();
+  if (!commit) return { dx, dy };
+  const others = drag.others ?? visible.filter(t => !selectionSet.has(t));
+  const shift = settle(moving, others.map(freeBounds), dx, dy);
+  editLayout(() => {
+    pinLayout();
+    for (const tile of moving) setGeometry(positions, tile.title, [tile.x + shift.dx, tile.y + shift.dy], true);
+  });
 }
 
 // Use a short dwell and a slower ramp in the folder list so edge rows
 // remain easy to drop onto. No animation frames run outside the edge zone.
 function scrollFolders(y, time, elapsed) {
-  const box = pan.sideBounds;
+  const box = drag.sideBounds;
   const zone = Math.min(42, box.height / 3);
   const edge = Math.min(y - box.top, box.bottom - y);
   const direction = y < (box.top + box.bottom) / 2 ? -1 : 1;
   const limit = sideFolders.scrollHeight - sideFolders.clientHeight;
   const atLimit = direction < 0 ? sideFolders.scrollTop <= 0 : sideFolders.scrollTop >= limit - 0.5;
   if (edge < 0 || edge >= zone || limit <= 0 || atLimit) {
-    pan.edge = null;
+    drag.edge = null;
     return;
   }
-  if (pan.edge !== direction) {
-    pan.edge = direction;
-    pan.since = time;
-    pan.remainder = 0;
+  if (drag.edge !== direction) {
+    drag.edge = direction;
+    drag.since = time;
+    drag.remainder = 0;
   }
-  if (time - pan.since >= 170) {
-    const delta = direction * elapsed * 0.48 * (1 - edge / zone) ** 2 + pan.remainder;
+  if (time - drag.since >= 170) {
+    const delta = direction * elapsed * 0.48 * (1 - edge / zone) ** 2 + drag.remainder;
     const step = Math.trunc(delta);
-    pan.remainder = delta - step;
+    drag.remainder = delta - step;
     if (step) sideFolders.scrollTop += step;
   }
-  pan.frame = requestAnimationFrame(dragFrame);
+  scheduleDrag();
 }
 
-sideFolders.addEventListener('scroll', () => {
-  if (pan?.moved && (pan.collection || (pan.tile && !pan.axis)) && !pan.frame) {
-    pan.frame = requestAnimationFrame(dragFrame);
-  }
-});
+function scheduleDrag() {
+  if (!drag.frame) drag.frame = requestAnimationFrame(dragFrame);
+}
+sideFolders.onscroll = () => {
+  if (drag?.sideBounds) scheduleDrag();
+};
 
 function dragFrame(time) {
-  const { bounds, sideBounds, last } = pan;
-  const { clientX: x, clientY: y } = pan.event;
-  pan.frame = 0;
-  pan.last = time;
+  const { bounds, sideBounds, last, event, axis, tile, w, h, panelEdge, collection, moving } = drag;
+  const { clientX: x, clientY: y } = event;
+  drag.frame = 0;
+  if (axis) {
+    return adjustSize(tile, axis, w, h, (x - drag.startX) * 100 / zoom, (y - drag.startY) * 100 / zoom, event.shiftKey);
+  }
+  drag.last = time;
   const elapsed = Math.min(32, time - last || 16);
-  const side = x < pan.panelEdge;
-  if (!pan.box && side && x >= sideBounds.left && x <= sideBounds.right) {
+  const side = x < panelEdge;
+  if (sideBounds && side && x >= sideBounds.left && x <= sideBounds.right) {
     scrollFolders(y, time, elapsed);
-  } else pan.edge = null;
+  } else drag.edge = null;
 
-  if (!pan.collection && overCanvas(x, y)) {
+  if (!collection && overCanvas(x, y)) {
     const edge = distance => Math.max(0, 1 - distance / 40) ** 2;
     // Don't pull the board away when dragging a tile into the sidebar.
-    const left = pan.tile && pan.panelEdge ? 0 : edge(x - Math.max(bounds.left, pan.panelEdge));
+    const left = moving && panelEdge ? 0 : edge(x - Math.max(bounds.left, panelEdge));
     const dx = (edge(bounds.right - x) - left) * elapsed * 0.9;
     const dy = (edge(bounds.bottom - y) - edge(y - bounds.top)) * elapsed * 0.9;
     if (dx || dy) {
       const { scrollLeft, scrollTop } = viewport;
-      if (pan.tile && (scrollLeft + dx < gap || scrollTop + dy < gap ||
+      if (moving && (scrollLeft + dx < gap || scrollTop + dy < gap ||
           scrollLeft + dx > viewport.scrollWidth - width - gap ||
           scrollTop + dy > viewport.scrollHeight - height - gap)) sizeCanvas(true);
       viewport.scrollBy(dx, dy);
-      if (viewport.scrollLeft !== scrollLeft || viewport.scrollTop !== scrollTop)
-        pan.frame = requestAnimationFrame(dragFrame);
+      if (viewport.scrollLeft !== scrollLeft || viewport.scrollTop !== scrollTop) scheduleDrag();
     }
   }
-  if (pan.box) return selectArea(x, y);
+  if (drag.box) return selectArea(x, y);
   const target = targetAt(x, y);
-  if (target?.label !== pan.target?.label || target?.after !== pan.target?.after) {
+  if (target?.label !== drag.target?.label || target?.after !== drag.target?.after) {
     clearTarget();
-    pan.target = target;
-    target?.label.classList.add(pan.collection ? (target.after ? 'insert-after' : 'insert-before') : 'destination');
+    drag.target = target;
+    target?.label.classList.add(collection ? (target.after ? 'insert-after' : 'insert-before') : 'destination');
   }
-  if (pan.tile) {
+  if (moving) {
     const overFolder = side || !!target;
     viewport.classList.toggle('over-folder', overFolder);
     const shift = overFolder ? null : dragPlacement(x, y);
     if (overFolder) drawGuides([]);
-    for (const tile of selectionSet) tile.style.translate = shift ? shift.dx + 'px ' + shift.dy + 'px' : '';
+    const translate = shift ? shift.dx + 'px ' + shift.dy + 'px' : '';
+    for (const item of moving) item.style.translate = translate;
     ghost.hidden = !overFolder;
     if (overFolder) ghost.querySelector('small').textContent = target ? folderLabel(target.path) || 'Root' : '';
   }
   if (!ghost.hidden) {
-    const left = pan.tile && side ? pan.panelEdge + 12 : x + 16;
+    const left = moving && side ? panelEdge + 12 : x + 16;
     ghost.style.transform =
       'translate(min(' + left + 'px, 100vw - 100% - 8px),' + Math.max(8, Math.min(y - 20, innerHeight - 66)) + 'px)';
   }
 }
 
-function cancelDrag(commit = false) {
-  if (!pan) return;
-  const { id, frame, capture, tile, axis, w, h } = pan;
-  clearTimeout(pan.hold);
-  cancelAnimationFrame(frame);
-  clearTarget();
-  pan.collection?.classList.remove('moving');
-  if (pan.box) marquee.hidden = true;
-  if (tile && !axis && pan.moved) for (const item of selectionSet) item.style.translate = '';
-  if (!commit && pan.moved && (pan.box || tile)) {
-    if (pan.box) {
-      anchor = pan.box.anchor;
-      updateSelection(pan.box.original, pan.box.current);
-    }
-    applyView(pan.view);
+// A release commits the final pointer coordinates even if a frame was still pending.
+// Every other exit rolls back the preview and leaves the history untouched.
+function finishDrag(event) {
+  if (!drag || (event && event.pointerId !== drag.id)) return;
+  const { id, capture, tile, axis, w, h, box, collection, region, scrolling, moving, view } = drag;
+  const moved = !!drag.event;
+  clearTimeout(drag.hold);
+  cancelAnimationFrame(drag.frame);
+  const { clientX: x, clientY: y } = event ?? {};
+  if (event) drag.event = event;
+  const target = event && moved && (moving || collection) && targetAt(x, y);
+  if (axis && event && (moved || x !== drag.startX || y !== drag.startY)) dragFrame();
+  if (box) {
+    if (!event) {
+      anchor = box.anchor;
+      if (moved) updateSelection(box.original, box.current);
+    } else if (moved) {
+      selectArea(x, y);
+      anchor = selected;
+    } else if (!box.extend) select(null);
+    marquee.hidden = true;
   }
+  const placed = moving && event && !target && overCanvas(x, y);
+  if (placed) dragPlacement(x, y, true);
+  if (moving) for (const item of moving) item.style.translate = '';
+  if ((moving && !placed) || (box && moved && !event)) applyView(view);
+  clearTarget();
+  collection?.classList.remove('moving');
   ghost.hidden = true;
-  pan = null;
   drawGuides([]);
+  sidebar.classList.remove('receiving');
+  viewport.classList.remove('panning', 'dragging', 'selecting', 'over-folder', 'capturing');
+  drag = null;
+  if (capture.hasPointerCapture(id)) capture.releasePointerCapture(id);
   resumeUpdates();
-  if (axis) {
+
+  if (region) {
+    if (!event) paintPicks();
+    else if (!scrolling) pickRegion(region, event);
+  } else if (axis) {
     tile.classList.remove('resizing');
-    if (commit && (tile.w !== w || tile.h !== h)) commitSize(tile);
+    if (event && (tile.w !== w || tile.h !== h)) commitSize(tile);
     else {
       setTileSize(tile, w, h);
       layout();
     }
-  }
-  sidebar.classList.remove('receiving');
-  viewport.classList.remove('panning', 'dragging', 'selecting', 'over-folder', 'capturing');
-  if (capture.hasPointerCapture(id)) capture.releasePointerCapture(id);
+  } else if (box && event) followSelection();
+  else if (target) return collection ? reorderFolder(collection, target) : drop(target, moving);
+  else if (event && !moved && !collection && !isHand() && !stage) select(tile, event);
 }
 function beginDrag(event, capture, details) {
-  pan = {
+  drag = {
     ...details, capture, id: event.pointerId, view: camera(),
-    startX: details.source ? event.screenX : event.clientX,
-    startY: details.source ? event.screenY : event.clientY
+    startX: event.clientX ?? event.screenX, startY: event.clientY ?? event.screenY
   };
   // An iframe can keep capture until the pointer enters the parent.
-  if (!details.source) capture.setPointerCapture(pan.id);
-  else try { capture.setPointerCapture(pan.id); } catch { /* Retry on move. */ }
+  try { capture.setPointerCapture(drag.id); }
+  catch { if (!details.source) finishDrag(); }
 }
 
 function startMiddlePan(event, source) {
-  if (pan || region) return;
-  beginDrag(event, viewport, { middle: true, moved: true, source });
+  if (!source) event.preventDefault();
+  if (drag) return;
   hoverBox.hidden = true;
   cancelAnimationFrame(hoverFrame);
   viewport.classList.add('panning');
+  beginDrag(event, viewport, { middle: true, event, source });
 }
 
 viewport.onauxclick = event => {
@@ -2059,20 +1991,19 @@ viewport.onauxclick = event => {
 };
 viewport.onpointerdown = event => {
   if (!event.isPrimary) return;
-  if (event.button === 1) {
-    event.preventDefault();
-    return startMiddlePan(event);
-  }
-  if (pan || event.button || event.target.closest('input, .section-heading, .pin, .issue')) return;
-  const subject = event.target.closest('.tile');
-  if (tool === 'note' && !isHand() && !subject && !galleryView) {
+  if (event.button === 1) return startMiddlePan(event);
+  if (drag || event.button || event.target.closest('input, .section-heading, .pin, .issue')) return;
+  const { target } = event;
+  const touch = event.pointerType === 'touch';
+  const subject = target.closest('.tile');
+  if (tool === 'note' && !isHand() && !subject && !stage) {
     select(null);
     return openNote(undefined, event);
   }
-  if (comparison?.paused && subject) return select(subject);
-  if (picking() && subject && !isNote(subject)) {
+  if (stage?.capture && subject) return select(subject);
+  if (subject && picking() && !isNote(subject)) {
     event.preventDefault();
-    if (!subject.art.contains(event.target)) {
+    if (!subject.art.contains(target)) {
       clearReference();
       select(subject, event);
       if (tool === 'note' && selected) openNote(undefined, event);
@@ -2081,178 +2012,152 @@ viewport.onpointerdown = event => {
     viewport.focus({ preventScroll: true });
     if (selected !== subject || selectionSet.size > 1) select(subject);
     renderer.prioritize(subject);
-    if ((!stopped || galleryView) && !subject.asset.image && !frameWindow(subject)) {
+    if ((!stopped || stage) && !subject.asset.image && !frameWindow(subject)) {
       renderer.active.add(subject.art);
       syncArt(subject.art);
     }
     if (!extendsSelection(event)) clearReference();
-    region = { ...point(event), id: event.pointerId };
-    if (event.pointerType === 'touch' && subject.asset.format === 'html' && frameWindow(subject)) {
-      region.touch = { x: event.clientX, y: event.clientY, lastY: region.y };
-    }
-    viewport.setPointerCapture(event.pointerId);
+    const region = point(event);
+    const swipe = touch && subject.asset.format === 'html' && frameWindow(subject);
+    return beginDrag(event, viewport, { region, lastY: swipe ? region.y : null });
+  }
+  if (stage && !isHand()) {
+    if (stage.items && subject) select(subject);
     return;
   }
-  if (comparison && subject && !isHand()) return select(subject);
-  if (galleryView && !isHand()) return;
-  const tile = isHand() || event.target === subject ? null : subject;
+  const tile = isHand() || target === subject ? null : subject;
   if (tile) {
-    if (event.pointerType !== 'touch') event.preventDefault();
-    const handle = event.target.closest('[data-resize]');
+    if (!touch) event.preventDefault();
+    const handle = target.closest('[data-resize]');
     if (handle) {
       if (tile.flags.size) return;
       if (selectionSet.size !== 1 || tile !== selected) select(tile);
       handle.focus({ preventScroll: true });
-      beginDrag(event, handle, { tile, axis: handle.dataset.resize, w: tile.w, h: tile.h });
       tile.classList.add('resizing');
-      return;
+      return beginDrag(event, handle, { tile, axis: handle.dataset.resize, w: tile.w, h: tile.h });
     }
     tile.button.focus({ preventScroll: true });
-    if (!tile.button.contains(event.target)) return select(tile, event);
+    if (!tile.button.contains(target)) return select(tile, event);
     if (writing) return;
-    if (tile.flags.position || (selectionSet.has(tile) && [...selectionSet].some(t => t.flags.position))) {
-      select(tile, event);
-      return;
-    }
+    const locked = selectionSet.has(tile) ? selectionSet.values().some(t => t.flags.position) : tile.flags.position;
+    if (locked) return select(tile, event);
   }
   // A fast first move can land inside an iframe before capture takes effect.
-  if (event.pointerType !== 'touch') viewport.classList.add('capturing');
+  if (!touch) viewport.classList.add('capturing');
   beginDrag(event, tile?.button ?? viewport, { tile });
-  if (tile && event.pointerType === 'touch') {
-    pan.hold = setTimeout(() => {
-      cancelDrag();
+  if (!drag) return;
+  if (tile && touch) {
+    drag.hold = setTimeout(() => {
+      finishDrag();
       contextFor(tile, event.clientX, event.clientY);
     }, 500);
   }
-  if (!tile && !isHand() && !galleryView && event.pointerType !== 'touch') {
+  if (!tile && !isHand() && !touch) {
     event.preventDefault();
     viewport.focus({ preventScroll: true });
     pendingSelection = null;
     const toggle = event.ctrlKey || event.metaKey;
-    pan.box = { original: selectionSet, current: selected, anchor, toggle, extend: toggle || event.shiftKey };
+    drag.box = { original: selectionSet, current: selected, anchor, toggle, extend: toggle || event.shiftKey };
   }
 };
 sideFolders.onpointerdown = event => {
   const capture = event.target.closest('[data-folder]');
-  if (!capture || pan || event.button || !event.isPrimary || collections.size < 2) return;
+  if (!capture || drag || event.button || !event.isPrimary || collections.size < 2) return;
   beginDrag(event, capture, { collection: capture.parentElement });
 };
-sideFolders.onpointermove = viewport.onpointermove = event => {
-  if (event.pointerId !== pan?.id) return;
-  const { collection, tile, middle, source, view } = pan;
-  if (middle) {
-    if (!(event.buttons & 4)) return cancelDrag();
-    if (!viewport.hasPointerCapture(pan.id)) viewport.setPointerCapture(pan.id);
-  } else if (!tile && !collection && event.pointerType === 'touch') return;
-  pan.event = event;
-  if (pan.axis) {
-    if (!pan.frame) pan.frame = requestAnimationFrame(resizeFrame);
-    return;
+main.onpointermove = event => {
+  if (!drag && !viewport.contains(event.target)) return;
+  if (!stage && (!drag || drag.region)) {
+    pointer ??= {};
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
   }
-  const dx = (source ? event.screenX : event.clientX) - pan.startX;
-  const dy = (source ? event.screenY : event.clientY) - pan.startY;
-  if (!pan.moved) {
-    if (Math.hypot(dx, dy) < 4) return;
-    clearTimeout(pan.hold);
-    pan.moved = true;
+  if (!drag) return hover(event);
+  if (event.pointerId !== drag.id) return;
+  const { collection, tile, middle, source, view, region, axis, box } = drag;
+  if (middle) {
+    if (!(event.buttons & 4)) return finishDrag();
+    if (!viewport.hasPointerCapture(drag.id)) viewport.setPointerCapture(drag.id);
+  } else if (!tile && !collection && !region && event.pointerType === 'touch') return;
+  const dx = (source ? event.screenX : event.clientX) - drag.startX;
+  const dy = (source ? event.screenY : event.clientY) - drag.startY;
+  if (region) return traceRegion(event, dx, dy);
+  const start = !drag.event && !axis;
+  if (start && Math.hypot(dx, dy) < 4) return;
+  drag.event = event;
+  if (start) {
+    clearTimeout(drag.hold);
     if (collection) {
       // Capture the release on the list so a drag never opens the folder.
-      pan.capture = sideFolders;
-      sideFolders.setPointerCapture(pan.id);
+      drag.capture = sideFolders;
+      sideFolders.setPointerCapture(drag.id);
       collection.classList.add('moving');
-    } else {
-      viewport.classList.add(pan.box ? 'selecting' : tile ? 'dragging' : 'panning');
-      if (tile) sidebar.classList.add('receiving');
-      if (tile && !selectionSet.has(tile)) select(tile, event);
+    } else viewport.classList.add(box ? 'selecting' : tile ? 'dragging' : 'panning');
+    if (tile) {
+      if (!selectionSet.has(tile)) select(tile, event);
+      drag.moving = selectionInOrder();
+      drag.boxBounds = bounds(drag.moving);
+      sidebar.classList.add('receiving');
     }
-    if (tile || collection || pan.box) {
-      pan.bounds = viewport.getBoundingClientRect();
-      pan.panelEdge = sidebarEdge();
+    if (tile || collection || box) {
+      drag.bounds = viewport.getBoundingClientRect();
+      drag.panelEdge = sidebarEdge();
     }
     if (tile || collection) {
-      pan.sideBounds = sideFolders.getBoundingClientRect();
+      drag.sideBounds = sideFolders.getBoundingClientRect();
       ghost.querySelector('span').textContent = tile ? tile.asset.title : collection.querySelector('span').textContent;
       ghost.querySelector('b').textContent = tile && selectionSet.size > 1 ? selectionSet.size : '';
       ghost.querySelector('small').textContent = '';
       ghost.hidden = !collection;
     }
   }
-  if (!tile && !collection && !pan.box) return viewport.scrollTo(originX + view.left - dx, originY + view.top - dy);
-  if (!pan.frame) pan.frame = requestAnimationFrame(dragFrame);
+  if (axis || drag.bounds) scheduleDrag();
+  else viewport.scrollTo(originX + view.left - dx, originY + view.top - dy);
 };
-sideFolders.onpointerup = viewport.onpointerup = event => {
-  if (event.pointerId !== pan?.id) return;
-  pan.event = event;
-  if (pan.axis) {
-    cancelAnimationFrame(pan.frame);
-    resizeFrame();
-    return cancelDrag(true);
-  }
-  const { tile, collection, moved } = pan;
-  const { clientX: x, clientY: y } = event;
-  if (pan.box) {
-    if (moved) {
-      selectArea(x, y);
-      anchor = selected;
-    } else if (!pan.box.extend) select(null);
-    cancelDrag(true);
-    followSelection();
-    return;
-  }
-  const target = moved && (tile || collection) && targetAt(x, y);
-  const placed = moved && tile && !target && overCanvas(x, y);
-  if (placed) placeSelection(x, y);
-  cancelDrag(placed);
-  if (collection) return target && reorderFolder(collection, target);
-  if (!moved && !isHand() && !galleryView) select(tile, event);
-  if (target) drop(target);
-};
-sideFolders.onlostpointercapture = viewport.onlostpointercapture = event => {
-  if (event.pointerId === pan?.id && event.target === pan.capture) cancelDrag();
+main.onpointerup = finishDrag;
+// Ignore the old capture when a folder hands the pointer to the list.
+main.onpointercancel = main.onlostpointercapture = event => {
+  if (event.pointerId === drag?.id && (event.type === 'pointercancel' || event.target === drag.capture)) finishDrag();
 };
 
-// Focus and Compare share a single return point on the canvas.
+// An expanded view always returns to the same board, even after Compare → Focus.
 function setView(tile, items) {
-  if (!tile && !galleryView) return;
-  const previous = galleryView;
-  const original = comparison && endComparison();
-  const origin = items?.[0]?.originTile;
-  if (tile) {
-    toggleReview(false);
-    galleryView ??= { camera: camera(), tool, hidden: sidebar.hidden };
-    if (items) {
-      if (!items.includes(tile)) tile = items[0];
-      for (const option of [...compareMode.options].slice(3)) option.hidden = items.length !== 2;
-      if (compareMode.selectedOptions[0].hidden || origin) compareMode.value = 'Side by side';
-      comparison = {
-        items, origin, visible: new Set(), widths: new Map(), capture: new AbortController(),
-        readings: new Map(items.map(t => [t, t.reading]))
-      };
-      if (syncScroll.ariaPressed === 'true') syncReading(comparison, tile);
-      if (items.length > 12) notify('Showing up to 12 designs per page · Use arrows to continue');
-    }
-  } else galleryView = null;
-
-  sidebar.hidden = !!tile || previous.hidden;
-  menu.ariaExpanded = !sidebar.hidden;
+  if (!tile && !stage) return;
+  if (drag) finishDrag();
+  const previous = stage;
+  const board = previous?.board ?? { camera: camera(), tool, hidden: sidebar.hidden };
+  const original = previous?.items && endComparison(previous);
+  stage = tile ? { board, items } : null;
+  if (items) {
+    const origin = items[0].originTile;
+    if (!items.includes(tile)) tile = items[0];
+    for (const option of [...compareMode.options].slice(3)) option.hidden = items.length !== 2;
+    if (compareMode.selectedOptions[0].hidden || origin) compareMode.value = 'Side by side';
+    stage.origin = origin;
+    stage.widths = new Map();
+    stage.readings = new Map(items.map(t => [t, t.reading]));
+    if (syncScroll.ariaPressed === 'true') syncReading(tile, items);
+    if (items.length > 12) notify('Showing up to 12 designs per page · Use arrows to continue');
+  }
+  showSidebar(!tile && !board.hidden, true);
   main.classList.toggle('expanded', !!tile);
-  main.classList.toggle('comparing', !!comparison);
-  compareButton.ariaPressed = !!comparison;
-  compareButton.title = compareButton.ariaLabel = comparison ? 'Exit Compare (C)' : 'Compare selected designs (C)';
+  main.classList.toggle('comparing', !!items);
+  compareButton.ariaPressed = !!items;
+  compareButton.title = compareButton.ariaLabel = items ? 'Exit Compare (C)' : 'Compare selected designs (C)';
   updatePlayback();
-  chooseTool(tile ? (comparison ? 'select' : 'cursor') : previous.tool);
+  chooseTool(tile ? (items ? 'select' : 'cursor') : board.tool);
   if (tile) select(tile);
   else if (original) {
     updateSelection(new Set(original), selected);
     anchor = selected;
   } else updateSelectionTools();
-  if (origin) indexNotes();
-  if (!tile || comparison) designLink();
+  if (previous?.origin || stage?.origin) indexNotes();
+  if (!inFocus()) designLink();
   resize();
-  if (tile) fitView();
+  if (tile) layoutView();
   else {
     if (!free) layout();
-    applyView(previous.camera);
+    applyView(board.camera);
     renderer.refresh();
     resumeUpdates();
   }
@@ -2264,28 +2169,34 @@ function focusGallery() {
   (selected?.button ?? viewport).focus({ preventScroll: true });
 }
 function togglePreview() {
-  if (comparison) return setView(selected.originTile || selected);
-  if (galleryView) return focusGallery();
+  if (stage?.items) return setView(stage.origin ?? selected);
+  if (stage) return focusGallery();
   if (preview.disabled) return;
-  if (isNote(selected)) return openNote(selected.asset);
+  if (isNote(selected)) return openNote(selected);
   setView(selected);
 }
 
 function scrollDesign(dy) {
-  inspect('scroll', { x: designWidth / 2, y: designHeight / 2, dx: 0, dy });
+  inspect('scroll', { x: stage.size.w / 2, y: stage.size.h / 2, dx: 0, dy });
 }
-function move(direction, extend = false) {
+function move(direction, shiftKey = false, target) {
   if (!visible.length) return;
-  const delta = direction === 'Left' || direction === 'Up' ? -1 : 1;
   const horizontal = direction === 'Left' || direction === 'Right';
-  if (galleryView) {
-    if (!comparison && !horizontal) return scrollDesign(delta * 48);
-    const items = comparison?.items ?? visible;
-    let i = comparison ? items.indexOf(selected) : selected.index;
+  const delta = direction === 'Left' || direction === 'Up' ? -1 : 1;
+  if (stage) {
+    if (!stage.items && !horizontal) return scrollDesign(delta * 48);
+    const items = stage.items ?? visible;
+    let i = stage.items ? items.indexOf(selected) : selected.index;
     do { i = (i + delta + items.length) % items.length; } while (isNote(items[i]));
     select(items[i]);
-    if (comparison && !comparison.visible.has(selected)) layoutView();
+    if (stage.page && !stage.page.includes(selected)) layoutView();
     return;
+  }
+  if (target?.dataset.resize) {
+    const tile = target.closest('.tile');
+    adjustSize(tile, target.dataset.resize, tile.w, tile.h, horizontal ? delta : 0, horizontal ? 0 : delta, shiftKey);
+    commitSize(tile);
+    return notify(tile.dataset.size);
   }
   // Follow the spatial arrangement, even across original rows.
   let next = selected ? null : visible[0], best = Infinity;
@@ -2301,12 +2212,50 @@ function move(direction, extend = false) {
     }
   }
   if (!next) return;
-  select(next, { shiftKey: extend });
+  select(next, { shiftKey });
   focusGallery();
   next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 $('#prev').onclick = () => move('Left');
 $('#next').onclick = () => move('Right');
+function toggleCompare() {
+  if (stage?.items) return setView();
+  if (!selectionActions().compare) return notify('Select at least two designs');
+  setView(selected, selectionInOrder().filter(t => !isNote(t)));
+}
+function endComparison(comparison) {
+  comparison.capture?.abort();
+  gallery.classList.remove('overlay');
+  delete gallery.dataset.mode;
+  for (const tile of comparison.items) {
+    tile.reading = comparison.readings.get(tile);
+    frameWindow(tile)?.postMessage({ paused: false }, '*');
+    inspect('restore', tile.reading || { x: 0, y: 0 }, tile);
+    tile.classList.remove('variant');
+    if (tile.revision) {
+      renderer.forget(tile.art);
+      tile.remove();
+    }
+    for (const key of ['order', '--factor', '--individual']) tile.style.removeProperty(key);
+  }
+  const { origin, items } = comparison;
+  return (origin ? [origin] : items).filter(tile => tile.isConnected && !tile.hidden);
+}
+$('#blend').oninput = e => gallery.style.setProperty('--blend', e.target.value + '%');
+$('#flip').onclick = $('#next').onclick;
+$('#recover').onclick = () => versionsFor(stage.origin);
+compareButton.onclick = toggleCompare;
+compareMode.onchange = () => {
+  saveSoon();
+  if (compareMode.value === 'Difference') notify('Live visual difference · Dynamic content and fonts may vary');
+  layoutView(true);
+};
+syncScroll.onclick = e => {
+  const sync = e.currentTarget.ariaPressed !== 'true';
+  e.currentTarget.ariaPressed = sync;
+  if (sync && !stage.capture) syncReading(selected, stage.items);
+};
+
 for (const button of toolButtons) button.onclick = () => {
   if (button === noteButton && tool === 'select' && picks.length) return openNote();
   chooseTool(button.id);
@@ -2314,7 +2263,7 @@ for (const button of toolButtons) button.onclick = () => {
 preview.onclick = togglePreview;
 
 gallery.onclick = gallery.ondblclick = event => {
-  if (galleryView || (event.type === 'click' && event.detail)) return;
+  if (stage || (event.type === 'click' && event.detail)) return;
   const tile = event.target.closest('.tile');
   if (!tile) return;
   if (event.target.closest('[data-resize]')) return resetSize(tile);
@@ -2338,15 +2287,15 @@ window.onmessage = ({ origin, source, data }) => {
   if (!onscreen.has(art) || art.firstElementChild?.contentWindow !== source) return;
   if (data?.issue) return reportIssue(art.parentElement, data.issue);
   if (Array.isArray(data?.measure)) return measurePreview(art.parentElement, data.measure, data);
-  if (document.querySelector('dialog[open]')) return;
-  if (data?.middlePan === 'end' && pan?.source === source && pan.id === data.pointerId) return cancelDrag();
+  if ($('dialog[open]')) return;
+  if (data?.middlePan === 'end' && drag?.source === source && drag.id === data.pointerId) return finishDrag();
   if (data?.middlePan === 'start' && [data.pointerId, data.screenX, data.screenY].every(Number.isFinite)) {
     if (art.matches(':hover')) startMiddlePan(data, source);
     return;
   }
   const tile = art.parentElement;
   if (data?.inspect || data?.reading || data?.anchors) return focusMessage(data, tile);
-  if (pan) return;
+  if (drag) return;
   const active = document.activeElement?.contentWindow === source;
   if (data?.context || data?.zoom) {
     if (!art.matches(':hover')) return;
@@ -2360,26 +2309,27 @@ window.onmessage = ({ origin, source, data }) => {
     return;
   }
   if (data?.select) {
-    if (comparison && tool === 'cursor' && active) select(tile);
-    else if (!galleryView && !isHand() && !stopped && (active || art.matches(':hover'))) select(tile, data);
+    if (stage?.items && tool === 'cursor' && active) select(tile);
+    else if (!stage && !isHand() && !stopped && (active || art.matches(':hover'))) select(tile, data);
     return;
   }
   if (!active || selected !== tile) return;
-  if (data === 'back-to-grid') return galleryView ? focusGallery() : select(null);
-  if (galleryView) return;
+  if (data === 'back-to-grid') return stage ? focusGallery() : select(null);
+  if (stage) return;
   if (folder !== trash && typeof data?.canvasCopy === 'string' && data.canvasCopy.length === 36) {
-    copied = snapshot(data.canvasCopy);
+    copySelection(null, data.canvasCopy);
   } else if (data !== 'canvas-keyboard') return;
   tile.button.focus({ preventScroll: true });
 };
 
-function showSidebar(open) {
-  if (!review.hidden) toggleReview(false);
+function showSidebar(open, restoring = false) {
+  toggleReview(false);
   if (open === !sidebar.hidden) return;
-  const edge = panelEdge();
+  const edge = restoring ? 0 : panelEdge();
   sidebar.hidden = !open;
   menu.ariaExpanded = open;
-  if (!free && !galleryView && width > narrow) {
+  if (restoring) return;
+  if (!free && !stage && width > narrow) {
     layout();
     viewport.scrollBy(edge - panelEdge(), 0);
   }
@@ -2388,7 +2338,7 @@ function showSidebar(open) {
 
 function editName(row, from, label, save) {
   const input = element('input');
-  input.setAttribute('aria-label', label);
+  input.ariaLabel = label;
   input.value = from;
   if (!from) input.placeholder = label;
   row.append(input);
@@ -2412,10 +2362,9 @@ function editName(row, from, label, save) {
 async function renameFile(asset, title, name) {
   const headers = { 'X-Asset-Title': encodeURIComponent(title) };
   if (name) headers['X-Asset-Name'] = encodeURIComponent(name);
-  const response = await mutate(asset.url, 'PATCH', null, headers);
-  const path = await response.json();
-  if (path !== asset.path) followPaths(new Map([[asset.path, path]]));
-  return revision(response, path);
+  const item = await mutate(asset.url, null, 'PATCH', headers);
+  if (item.path !== asset.path) followPaths(new Map([[asset.path, item.path]]));
+  return item;
 }
 
 function renameAsset(tile) {
@@ -2428,11 +2377,9 @@ function renameAsset(tile) {
     if (title === asset.title) return;
     changeFiles(async () => {
       const renamed = await renameFile(asset, title);
-      const { path, url, name, title: original } = asset;
-      const before = { path, url, name, title: original };
-      const after = { ...renamed, title, name: renamed.path.split('/').at(-1) };
-      recordFiles([before], [after], async ([current], [target]) => {
-        const next = await renameFile(current, target.title, target.name);
+      const original = asset.title;
+      recordFiles([identity(asset)], [renamed], async ([current], [target], forward) => {
+        const next = await renameFile(current, forward ? title : original, target.path.split('/').at(-1));
         selectPaths([next.path]);
         return [next];
       });
@@ -2452,8 +2399,7 @@ function editFolder(from = '', parent = parentPath(from)) {
         return notify('Created folder · ' + to);
       }
       const next = parent ? parent + '/' + to : to;
-      const response = await renameFolder(from, next);
-      const id = response.headers.get('X-Folder-Id');
+      const id = await renameFolder(from, next);
       record(forward => forward ? renameFolder(from, next, id) : renameFolder(next, from, id));
     }, 'Check the folder name and try again.');
   });
@@ -2461,125 +2407,127 @@ function editFolder(from = '', parent = parentPath(from)) {
 async function renameFolder(from, next, id) {
   const params = new URLSearchParams({ from, to: next.split('/').at(-1) });
   if (id) params.set('id', id);
-  const response = await mutate('rename?' + params);
-  followPaths(new Map([[from, next]]), from);
-  if (response.headers.has('X-History-Conflict')) notify('History could not follow the move');
-  if (response.headers.has('X-Note-Conflicts')) notify('Renamed · Check changed notes');
-  return response;
+  const folderId = await mutate('rename?' + params);
+  followPaths(new Map([[from, next]]), true);
+  return folderId;
 }
 $('#new-folder').onclick = () => editFolder('', folder === trash ? '' : folder);
 menu.onclick = () => showSidebar(sidebar.hidden);
 $('#help').onclick = () => {
-  $('#guide-prompt').textContent = examplePrompt(designFolder());
+  $('#guide-prompt').textContent = prompts.examplePrompt(designFolder());
   guide.showModal();
 };
+brief.value = prompts.exampleBrief;
+brief.oninput = () => { $('#instructions').disabled = !brief.value.trim(); };
+$('#instructions').onclick = () => copyReference(
+  prompts.examplePrompt(designFolder(), brief.value.trim()), 'Prompt copied · Paste it in your agent’s chat'
+);
+$('#import-start').onclick = () => $('#import').showPicker();
+$('#learn').onclick = $('#help').onclick;
+$('#copy-example').onclick = async () => {
+  if (await copyReference($('#guide-prompt').textContent, 'Example copied · Paste it in chat')) guide.close();
+};
+$('#clear-search').onclick = () => {
+  search.value = '';
+  search.oninput();
+};
+
 search.oninput = () => {
-  if (!searchView) searchView = galleryView?.camera ?? camera();
-  filter(true);
+  searchView ??= stage?.board.camera ?? camera();
+  filter({ reset: true });
   if (search.value && free && visible.length) fit(visible);
   else applyView(search.value ? initialView(zoom) : searchView);
   if (!search.value) searchView = null;
 };
+// Only expanded branches have DOM rows. Follow their order without scanning the tree.
+const rowPath = row => row.firstElementChild?.dataset.folder ?? row.title;
 sideFolders.onkeydown = event => {
-  const key = event.key;
-  if (event.target.matches('input') || !['ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Home','End'].includes(key)) return;
-  const rows = [...sideFolders.children].filter(r => !r.hidden);
-  const index = rows.findIndex(r => r.contains(event.target));
-  if (index < 0) return;
+  const { key, target } = event;
+  if (drag || target.matches('input') || !['ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Home','End'].includes(key)) return;
+  const row = target.closest('.collection, .tree-file');
+  if (!row) return;
   event.preventDefault();
   event.stopPropagation();
-  const focus = row => (row?.querySelector('[data-folder]') || row)?.focus();
-  const row = rows[index], twist = row.querySelector('.disclosure');
-  if (key === 'ArrowLeft' || key === 'ArrowRight') {
-    const path = row.querySelector('[data-folder]')?.dataset.folder || row.title;
-    if (twist && expanded.has(path) === (key === 'ArrowLeft')) return toggleFolder(path);
-    if (key === 'ArrowLeft') return focus(collections.get(parentPath(path)) || allAssets);
-    const child = rows[index + 1];
-    if (twist && child && parentPath(child.querySelector('[data-folder]')?.dataset.folder || child.title) === path)
-      focus(child);
-    return;
+  const next = row.nextElementSibling;
+  let destination;
+  if (key === 'Home') destination = sideFolders.firstElementChild;
+  else if (key === 'End') destination = sideFolders.lastElementChild;
+  else if (key === 'ArrowUp') destination = row.previousElementSibling;
+  else if (key === 'ArrowDown') destination = next;
+  else {
+    const path = rowPath(row), left = key === 'ArrowLeft';
+    if (collections.has(path) && expanded.has(path) === left) return toggleFolder(path);
+    if (left) destination = collections.get(parentPath(path)) ?? allAssets;
+    else if (next && parentPath(rowPath(next)) === path) destination = next;
   }
-  focus(rows[key === 'Home' ? 0 : key === 'End' ? rows.length - 1 : index + (key === 'ArrowDown' ? 1 : -1)]);
+  (destination?.querySelector('[data-folder]') ?? destination)?.focus();
 };
 $('nav').onclick = event => {
-  const { target, detail } = event;
-  const file = target.closest('.tree-file');
-  if (file) return locate(tiles.get(file.title), event);
-  const action = target.closest('.disclosure, .copy-path, .remove-folder');
-  if (action) {
-    const path = action.parentElement.firstElementChild.dataset.folder;
-    if (action.matches('.disclosure')) return toggleFolder(path);
-    if (action.matches('.copy-path')) return copy([path + '/']);
-    return changeFolderTrash(path);
-  }
-  const button = target.closest('[data-folder]');
-  if (button && detail <= 1) {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.matches('.tree-file')) return event.detail === 2 ? togglePreview() : locate(tiles.get(button.title), event);
+  if (event.detail === 2 && collections.has(button.dataset.folder)) return editFolder(button.dataset.folder);
+  if (button.matches('[data-folder]') && event.detail <= 1) {
     if (width <= narrow) showSidebar(false);
-    openFolder(button.dataset.folder);
+    return openFolder(button.dataset.folder);
   }
+  const row = button.closest('.collection');
+  if (!row) return;
+  const path = rowPath(row);
+  if (button.matches('.disclosure')) toggleFolder(path);
+  if (button.matches('.copy-path')) copy([path + '/']);
+  if (button.matches('.remove-folder')) changeFolderTrash(path);
 };
 function openFolder(path) {
   remember();
   select(null);
   folder = path;
   if (path !== trash && expandTo(path)) renderTree();
-  markFolder();
+  else markFolder();
   const view = loadLayout();
   searchView = null;
   search.value = '';
-  filter();
+  filter({ restore: true });
   restoreView(view);
   remember();
-}
-
-let feedbackTimer;
-function notify(message) {
-  const feedback = $('#feedback');
-  feedback.textContent = message;
-  clearTimeout(feedbackTimer);
-  feedbackTimer = setTimeout(() => {
-    feedback.textContent = '';
-  }, 2500);
 }
 
 function changeFolderTrash(path, restoreButton) {
   const restoring = !!restoreButton;
   const button = restoreButton ?? collections.get(path)?.querySelector('.remove-folder');
-  if (!button || button.disabled) return;
+  if (button?.disabled || (!restoring && !collections.has(path))) return;
   if (!restoring && !confirm('Move “' + path + '” to Trash? This includes all subfolders and files, even those not shown in Open Canvas.')) return;
   return changeFiles(async () => {
-    const response = await mutate('trash-folder?' + new URLSearchParams({ path }), restoring ? 'POST' : 'DELETE');
-    const name = await response.json();
+    const name = await mutate('trash-folder?' + new URLSearchParams({ path }), null, restoring ? 'POST' : 'DELETE');
     notify(restoring ? 'Restored ' + name : 'Moved ' + name + ' to Trash');
   }, restoring ? 'Could not restore folder' : 'Could not move folder to Trash', button);
 }
 
-async function trashFiles(files, restoring, results) {
-  try {
-    for (const { url } of files) {
-      const response = await mutate(url, restoring ? 'POST' : 'DELETE');
-      const path = decodeURIComponent(response.headers.get('X-Path'));
-      results.push(revision(response, path));
-    }
-  } finally {
-    movedFiles(files, results);
-  }
+async function trashFiles(files, restoring) {
+  const results = await writeBatch(files, file => mutate(file.url, null, restoring ? 'POST' : 'DELETE'));
+  movedFiles(files, results);
+  return results;
+}
+function trashHistory(items, created = true, board, originals = []) {
+  recordFiles(originals, items, async (current, target, forward) => {
+    const restoring = forward === created;
+    if (current.some(item => tiles.get(item.path)?.asset.url !== item.url)) throw Error();
+    const next = await trashFiles(current, restoring);
+    if (next.length !== current.length) throw Error('Incomplete move');
+    board?.(forward);
+    if (restoring) selectPaths(next.map(item => item.path));
+    return next;
+  });
 }
 
 function changeTrash(restoring, items = selectionSet) {
-  const files = Array.from(items, ({ asset: { path, url } }) => ({ path, url }));
+  const files = Array.from(items, tile => identity(tile.asset));
   if (!files.length) return;
   return changeFiles(async () => {
-    const results = [];
-    try {
-      await trashFiles(files, restoring, results);
-      notify(restoring ? 'Restored to library' : 'Moved to Trash');
-    } catch (error) {
-      if (!results.length) throw error;
-      notify('Completed ' + results.length + ' of ' + files.length + ' · Check Trash and Live sync');
-    } finally {
-      trashHistory(results, restoring, null, files);
-    }
+    const results = await trashFiles(files, restoring);
+    trashHistory(results, restoring, null, files.slice(0, results.length));
+    if (results.length < files.length) return notify('Completed ' + results.length + ' of ' + files.length + ' · Check Trash and Live sync');
+    notify(restoring ? 'Restored to library' : 'Moved to Trash');
   }, restoring ? 'Could not restore selection' : 'Could not move to Trash', restoring && restore);
 }
 function trashSelection() {
@@ -2596,110 +2544,41 @@ emptyTrash.onclick = () => {
   if (confirm(`Permanently delete ${items.join(' and ')} from Trash? This cannot be undone.`)) {
     const url = 'trash?count=' + trashCount + (folders ? '&folders=' + deletedFolders.dataset.revision : '');
     changeFiles(async () => {
-      await mutate(url, 'DELETE');
+      await mutate(url, null, 'DELETE');
       notify('Trash emptied');
     }, 'Could not empty Trash', emptyTrash);
   }
 };
 
-async function sourceText(asset) {
-  if (asset.excerpt !== undefined && !asset.partial) return asset.excerpt;
-  const response = await fetch(asset.url);
-  if (!response.ok) throw new Error();
-  return response.text();
-}
-
-let revealNote;
-function selectionLinks(designs) {
-  const fileLink = tile => ({ file: library + tile.title, ...(tile.revision && { version: tile.revision.id }) });
-  if (selected && picks.length) {
-    const file = fileLink(selected), viewport = artSize(selected).join('x');
-    return picks.map(({ link, rect }) => ({
-      ...file,
-      ...link,
-      bounds: [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(','),
-      viewport: link.viewport ?? viewport
-    }));
-  }
-  if (!designs) return [...selectionSet].filter(t => !isNote(t)).map(fileLink);
-  return designs.map(tile => ({ ...fileLink(tile), viewport: artSize(tile).join('x') }));
-}
-let assigning;
-function openNote(asset, event, links = selectionLinks()) {
-  if (!library || folder === trash || editor.open || pan) return;
-  const to = asset ? folderOf(asset.path) : (selected?.folder ?? folder);
-  if (!asset && assigning) {
-    const tile = assigning;
-    assigning = null;
-    return saveChanges(tile, { links });
-  }
-  const point = !asset && event && !links.length ? canvasPoint(event) : null;
-  const source = () => {
-    const tile = tiles.get(asset.path);
-    return tile?.asset === asset && tile.note?.original != null ? Promise.resolve(tile.note.original) : sourceText(asset);
-  };
-  function committed(response, path, text, draft) {
-    const item = revision(response, path);
-    if (asset) noteHistory(item, draft.previous, text, asset);
-    else if (!galleryView && !draft.links.length && (!folder || folder === to)) {
-      if (search.value) openFolder(folder);
-      revealNote = path;
-      if (point || free) placeCopies(folder, [item], [{}], point ?? pastePoint({}));
-      else {
-        selectPaths([path]);
-        trashHistory([item]);
-      }
-    } else trashHistory([item]);
-    notify('Saved · ' + path);
-  }
-  editNote({ asset, to, links, event, library, source, committed });
-}
-
-window.addEventListener('pageshow', e => {
-  if (!e.persisted) return;
-  connectClipboard(storageId, () => copied);
-  renderer.schedule();
-});
-let copied, pointer, lastPaste;
 function captureItems(items = selectionSet) {
   return Array.from(items, ({ asset, x = 0, y = 0, w, h, scale }) =>
     ({ path: asset.path, url: asset.url, x, y, w, h, scale }));
 }
-function snapshot(token = crypto.randomUUID()) {
+function copySelection(data, token) {
   lastPaste = null;
   notify('Copied for Canvas · ' + mod + '+V to paste');
-  return { token, items: captureItems() };
+  clipboard.snapshot(captureItems(), library, data, token);
 }
 function canvasClipboard(event) {
-  return (
-    !galleryView &&
-    !pan &&
-    folder !== trash &&
-    !document.querySelector('dialog[open]') &&
-    !event.target.closest?.('input, textarea, select, [contenteditable]')
-  );
+  return !stage && !drag && folder !== trash && !$('dialog[open]') &&
+    !event.target.closest?.('input, textarea, select, [contenteditable]');
 }
 document.addEventListener('copy', event => {
   if (!selected || !canvasClipboard(event) || !event.clipboardData || !getSelection()?.isCollapsed) return;
-  if (picks.length) { event.preventDefault(); return copyInternal(); }
-  copied = snapshot();
   event.preventDefault();
-  event.clipboardData.setData(canvasType, copied.token);
-  event.clipboardData.setData('text/plain', copied.items.map(item => library + item.path).join('\n'));
+  if (picks.length) return copyInternal();
+  copySelection(event.clipboardData);
 });
 
-function pastePoint({ w = 248, h = 152 }) {
-  const { left, top } = camera();
-  const rect = viewport.getBoundingClientRect();
-  const edge = panelEdge();
-  const x = ((left + (pointer ? pointer.x - rect.left : (width + edge) / 2)) * 100) / zoom;
-  const y = ((top + (pointer ? pointer.y - rect.top : height / 2)) * 100) / zoom;
+function pastePoint({ w = defaultSize[0], h = defaultSize[1] }) {
+  const view = camera();
+  const { x, y } = pointer ? canvasPoint(pointer.x, pointer.y, view) : canvasCenter(view);
   const offset = lastPaste?.x === x && lastPaste.y === y && lastPaste.folder === folder ? lastPaste.offset + 24 : 0;
   lastPaste = { x, y, offset, folder };
-  return [
-    Math.max((left + edge + 12) * 100 / zoom, x - w / 2) + offset,
-    Math.max((top + 12) * 100 / zoom, y - (h + captionHeight) / 2) + offset
-  ];
+  return {
+    x: Math.max((view.left + panelEdge() + 12) * 100 / zoom, x - w / 2) + offset,
+    y: Math.max((view.top + 12) * 100 / zoom, y - (h + captionHeight) / 2) + offset
+  };
 }
 
 function freeBounds(tile) {
@@ -2710,11 +2589,11 @@ function pasteSelection(items, duplicate = false) {
   if (search.value) openFolder(folder);
   const scope = folder;
   const box = bounds(items);
-  const [x, y] = duplicate ? [box.x + box.w + 16, box.y] : pastePoint(box);
+  const { x, y } = duplicate ? { x: box.x + box.w + clearance, y: box.y } : pastePoint(box);
   const { dx, dy } = settle(items, visible.map(freeBounds), x - box.x, y - box.y);
   return changeFiles(async () => {
-    const files = items.map(({ path, url }) => ({ path, url }));
-    const { result } = await transfer('duplicate', scope || '/', files);
+    const files = items.map(identity);
+    const result = await mutate('duplicate', { to: scope || '/', items: files, revisions: true });
     const copies = items.map(({ x, y, w, h, scale }) => ({ x: x + dx, y: y + dy, w, h, scale }));
     placeCopies(scope, result, copies);
     const count = result.length;
@@ -2726,150 +2605,171 @@ function pasteSelection(items, duplicate = false) {
 // A copied group moves as one. Imported documents settle individually as their sizes become known.
 function placeCopies(scope, files, items, start) {
   const paths = files.map(item => item.path);
-  const active = scope === folder && !galleryView;
-  const sized = items.some(item => item.w && item.h);
-  const before = active && boardState(paths, sized);
-  if (active) pinLayout();
-  const target = active ? positions : new Map(readPreference(positionKey(scope)));
-  const occupied = start && visible.map(freeBounds);
-  let [left, top] = start ?? [];
-  files.forEach(({ path }, i) => {
-    const item = items[i];
-    let { x, y, w, h, scale = 1 } = item;
-    if (start) {
-      const fit = w && h ? Math.min(1, 480 / w, 500 / h) : 1;
-      w = w ? Math.max(minWidth, Math.round(w * fit)) : 248;
-      h = h ? Math.max(minHeight, Math.round(h * fit)) : 152;
-      scale = item.bitmap ? 1 : fit;
-      const { dx, dy } = settle([{ x: left, y: top, w, h }], occupied);
-      x = left + dx;
-      y = top + dy;
-      occupied.push({ x, y, w, h });
-      left = x + w + gap;
-    }
-    if (item.w && item.h) sizes.set(sizeKey(path, scope), [w, h, scale]);
-    target.set(path, [x, y]);
-  });
-  if (sized) saveSizes();
-  savePreference(positionKey(scope), target);
-  if (active) {
-    layout();
-    selectPaths(paths);
-    remember();
+  const active = scope === folder && !stage;
+  const target = active ? positions : new Map(readPreference(keysFor(scope).positions));
+  const resolve = start && placement(visible.map(freeBounds), files.length);
+  function placeAll() {
+    if (active) pinLayout();
+    let left = start?.x;
+    files.forEach(({ path }, i) => {
+      const item = items[i];
+      let { x, y, w, h, scale = 1 } = item;
+      if (start) {
+        const fit = w && h ? Math.min(1, 480 / w, 500 / h) : 1;
+        w = w ? Math.max(minWidth, Math.round(w * fit)) : defaultSize[0];
+        h = h ? Math.max(minHeight, Math.round(h * fit)) : defaultSize[1];
+        scale = item.bitmap ? 1 : fit;
+        [x, y] = resolve({ x: left, y: start.y, w, h });
+        left = x + w + gap;
+      }
+      if (item.w && item.h) setGeometry(sizes, sizeKey(path, scope), [w, h, scale]);
+      setGeometry(target, path, [x, y]);
+    });
   }
-  trashHistory(files, true, before ? boardAction(before) : undefined);
+  if (active) {
+    editLayout(placeAll, { files });
+    selectPaths(paths);
+  } else {
+    placeAll();
+    if (items.some(item => item.w && item.h)) savePreference(sizesKey, sizes);
+    savePreference(keysFor(scope).positions, target);
+    trashHistory(files);
+  }
 }
 
-// The toolbar also supports pasting, while leaving just the original source
-// on the system clipboard. Keep a digest instead of retaining large documents.
 document.addEventListener('paste', event => {
   if (!canvasClipboard(event) || !event.clipboardData) return;
-  const data = event.clipboardData;
   event.preventDefault();
-  paste(data.getData('text/plain'), data.getData('text/html'), [...data.files], data.getData(canvasType));
+  pasteClipboard(event.clipboardData);
 });
 
-async function paste(text, html, files, token) {
-  const scope = folder, current = copied;
-  if (token && token !== current?.token) {
-    const items = await sharedSelection(token, tiles);
-    if (!items?.length || scope !== folder || galleryView) return notify('Copy the current selection again');
-    return pasteSelection(items);
-  }
-  const local = token || (text && current?.digest && await sourceDigest(text) === current.digest);
-  if (scope !== folder || galleryView) return;
-  if (local) return current.parts ? importParts(current.parts) : pasteSelection(current.items);
-  if (files.length) return importFiles(files);
+async function pasteClipboard(data) {
+  const scope = folder;
+  const content = await clipboard.read(data, library, tiles).catch(() => {
+    notify('Use ' + mod + '+V to paste from another app');
+  });
+  if (!content || scope !== folder || stage) return;
+  const { parts, items, token, files, text, html } = content;
+  if (parts) return importParts(parts);
+  if (items?.length) return pasteSelection(items);
+  if (token) return notify('Copy the current selection again');
+  if (files?.length) return importFiles(files);
   if (text || html) pasteText(text, html);
-}
-
-async function pasteClipboard() {
-  const scope = folder, current = copied;
-  try {
-    for (const item of await navigator.clipboard.read()) {
-      const image = item.types.find(type => /^image\/(png|webp|jpeg)$/.test(type));
-      const read = async type => item.types.includes(type) ? (await item.getType(type)).text() : '';
-      const text = await read('text/plain'), html = await read('text/html');
-      const files = image ? [new File([await item.getType(image)], 'Clipboard.' + image.split('/')[1])] : [];
-      if (scope !== folder || galleryView || current !== copied) return;
-      const local = !image && !html && text === current?.items?.map(i => library + i.path).join('\n');
-      if (text || html || image) return paste(text, html, files, local && current.token);
-    }
-  } catch {}
-  notify('Use ' + mod + '+V to paste from another app');
 }
 
 async function copy(paths) {
   if (paths) return copyReference(paths.map(path => library + path).join('\n'), paths.length > 1 ? 'Paths copied' : 'Path copied');
   if (picks.length) return copyInternal();
-  if (selected?.asset.image && selectionSet.size === 1) return copyImage(selected);
+  const original = selectionSet;
+  const assets = selectionInOrder().map(tile => [tile, tile.asset]);
+  const image = assets.length === 1 && selected.asset.image;
+  const items = !selected?.revision && (image || folder !== trash) ? captureItems() : null;
   try {
-    const original = selectionSet;
-    const assets = selectionInOrder().map(tile => [tile, tile.asset]);
-    const items = folder !== trash && !selected?.revision ? captureItems() : null;
+    const png = image && await clipboard.composite([selected]);
     const parts = [];
-    for (const [, asset] of assets) {
-      const path = library + asset.path;
-      if (asset.image) parts.push(path);
-      else {
+    if (image) parts.push('Open Canvas image · ' + crypto.randomUUID());
+    else {
+      for (const [, asset] of assets) {
+        const path = library + asset.path;
         const header = assets.length === 1 ? '' : '--- ' + path + ' ---\n';
-        parts.push(header + await sourceText(asset));
+        parts.push(asset.image ? path : header + await sourceText(asset));
       }
     }
     if (selectionSet !== original || assets.some(([tile, asset]) => tile.asset !== asset))
       return notify('Selection changed · Copy again');
-    return copyReference(parts.join('\n\n'), 'Source copied', items);
+    await clipboard.write(parts.join('\n\n'), png, items && { items });
+    if (items && !image) lastPaste = null;
+    notify(image ? 'PNG copied' : 'Source copied');
   } catch {
-    notify('Could not copy to the clipboard');
+    notify(image ? 'Could not copy image' : 'Could not copy to the clipboard');
   }
 }
-async function copyReference(text, message, items) {
+function duplicate() {
+  if (folder === trash || !selected) return;
+  if (selected.revision && !picks.length) return versionsFor(selected, selected.revision, 'variant');
+  if (picks.length) return copyInternal('create');
+  const items = captureItems();
+  setView();
+  pasteSelection(items, true);
+}
+async function copyInternal(mode = 'copy', staticOnly = false) {
+  const tile = selected, selection = picks;
+  if (!selection.length) return;
+  const version = tile.asset;
   try {
-    const [, digest] = await Promise.all([navigator.clipboard.writeText(text), items && sourceDigest(text)]);
-    copied = items ? { items, digest } : null;
-    if (items) lastPaste = null;
-    notify(message);
-    return true;
+    const parts = await clipboard.extractParts(tile, selection, staticOnly);
+    if (version !== tile.asset || !tile.isConnected || selected !== tile || picks !== selection) throw Error();
+    const label = parts.some(p => p.bitmap)
+      ? 'Includes static PNG · No interaction'
+      : 'Editable markup · Check styles and scripts';
+    if (mode === 'create') {
+      setView();
+      chooseTool('cursor');
+      if (!(await importParts(parts))) return;
+    } else if (mode === 'export') {
+      for (const { name, blob, data } of parts) {
+        const type = name.endsWith('svg') ? 'image/svg+xml' : 'text/html';
+        clipboard.download(blob ?? new Blob([data], { type }), name);
+      }
+    } else {
+      const token = crypto.randomUUID();
+      const text = parts.length === 1 && !parts[0].bitmap ? parts[0].data : 'Open Canvas selection · ' + token;
+      await clipboard.write(text, parts.length === 1 && parts[0].blob, { parts, token });
+    }
+    notify((mode === 'copy' ? 'Copied · ' : '') + label);
   } catch {
-    notify('Could not copy to the clipboard');
+    notify('Selection unavailable · Try a smaller region or use Create component');
   }
 }
-function noteContexts(items) {
-  return items.filter(t => t.note).map(t => ({
-    body: t.note.body, path: library + t.title,
-    links: t.note.links.map(link => ({ ...link, target: link.recovered || link.target, missing: missingLink(link) }))
-  }));
+function pasteText(text, html) {
+  const data = text.trim();
+  const note = () => importParts([{ name: 'Note.note.md', data: text }]);
+  function markup(source, name = 'Pasted.html') {
+    try { return importParts([clipboard.validateMarkup(name, source)]); }
+    catch (error) { notify(error.message); }
+  }
+  if (/^(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(data)) return markup(data, 'Pasted.svg');
+  if (/^<(?:!doctype|html|head|body|style|script|title|section|div|button|main|article|canvas|header|footer|form|nav|p|h[1-6])\b/i.test(data))
+    return markup(data);
+  if (!html && !/^<[a-z]/i.test(data)) return data && note();
+  if (!data) return markup(html);
+  popup(pointer?.x ?? innerWidth / 2, pointer?.y ?? innerHeight / 2, [
+    ['Paste text as note', note], ['Paste as HTML', () => markup(html || data)]
+  ]);
 }
-// Explicit notes come from Review and must not inherit a selection on the canvas.
-function sharePrompt(notes, edit = false) {
-  const items = notes ?? [...selectionSet];
-  withNotes(items, () => {
-    const links = notes ? [] : selectionLinks();
-    const context = noteContexts(items);
-    if (edit) return previewPrompt(links, context, savedReferences(), copyReference);
-    copyReference(promptText(links, context), notes ? 'Notes copied · Paste in chat' : 'Prompt copied · Paste in chat');
-  });
+async function importFiles(files) {
+  const scope = folder;
+  try {
+    const parts = [];
+    for (const file of files) parts.push(await clipboard.importFile(file));
+    if (scope === folder && !stage) await importParts(parts);
+  } catch (e) {
+    notify(e.message);
+  }
 }
-copyAI.onclick = () => sharePrompt();
-copyAI.oncontextmenu = e => { e.preventDefault(); sharePrompt(null, true); };
-function designFolder(path = folder) {
-  return (library ?? 'assets/') + (path && path !== trash ? path + '/' : '');
+function importParts(parts) {
+  if (!parts.length || folder === trash || stage) return;
+  if (search.value) openFolder(folder);
+  const scope = folder;
+  const start = pastePoint(parts[0]);
+  return changeFiles(async () => {
+    const files = await writeBatch(parts, ({ name, data, sourceFolder }) =>
+      mutate('import', { to: scope || sourceFolder || '', name, data }));
+    if (scope === folder && !stage) placeCopies(scope, files, parts, start);
+    else trashHistory(files);
+    if (files.length < parts.length) {
+      notify('Imported ' + files.length + ' of ' + parts.length + ' · Check file format, size and folder');
+      return false;
+    }
+    notify('Created ' + files.length + ' file' + (files.length > 1 ? 's' : ''));
+    return true;
+  }, 'Import stopped · Check file format, size and folder');
 }
-const brief = $('#brief');
-brief.value = exampleBrief;
-brief.oninput = () => { $('#instructions').disabled = !brief.value.trim(); };
-$('#instructions').onclick = () => copyReference(
-  examplePrompt(designFolder(), brief.value.trim()), 'Prompt copied · Paste it in your agent’s chat'
-);
-$('#import-start').onclick = () => $('#import').showPicker();
-$('#learn').onclick = $('#help').onclick;
-$('#copy-example').onclick = async () => {
-  if (await copyReference($('#guide-prompt').textContent, 'Example copied · Paste it in chat')) guide.close();
+$('#import').onchange = e => {
+  importFiles([...e.target.files]);
+  e.target.value = '';
 };
-$('#clear-search').onclick = () => {
-  search.value = '';
-  search.oninput();
-};
+
 selection.onclick = () => copy(selected ? selectionInOrder().map(tile => tile.title) : [folder && folder + '/']);
 $('#design-link').onclick = () => {
   copyReference(location.origin + location.pathname + '#' + encodeURIComponent(selected.title), 'Design link copied');
@@ -2878,13 +2778,13 @@ copyButton.onclick = () => copy();
 downloadButton.onclick = async () => {
   if (downloadButton.disabled) return;
   if (picks.length) return copyInternal('export');
-  if (selectionSet.size === 1) return download(selected.asset.url, selected.asset.name);
+  if (selectionSet.size === 1) return clipboard.download(selected.asset.url, selected.asset.name);
   const assets = selectionInOrder().map(tile => tile.asset);
   downloadButton.ariaBusy = true;
   downloadButton.disabled = true;
   try {
     const { zip } = await import('./zip.js');
-    saveBlob(await zip(assets), 'assets.zip');
+    clipboard.download(await zip(assets), 'assets.zip');
   } catch {
     notify('Could not create ZIP. Check the selection and try again.');
   } finally {
@@ -2892,19 +2792,6 @@ downloadButton.onclick = async () => {
     downloadButton.disabled = !selectionSet.size;
   }
 };
-function download(url, name) {
-  const link = element('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-}
-
-function saveBlob(blob, name) {
-  const url = URL.createObjectURL(blob);
-  download(url, name);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 const svgFormat = $('[data-format="svg"]');
 const prepareExport = asset => Promise.all([import('./svg-export.js'), sourceText(asset)]);
 let pendingExport;
@@ -2938,27 +2825,101 @@ formats.onclick = async ({ target }) => {
   try {
     const [{ vector, renderCanvas }, source] = await (prepared ?? prepareExport(asset));
     if (tile !== selected || tile.asset !== asset) return notify('Selection changed. Please try again.');
-    if (button.id === 'export') return await vector(tile, source, svgExport, download, notify);
+    if (button.id === 'export') return await vector(tile, source, svgExport);
     const name = asset.name.replace(/\.[^.]+$/, '.' + format);
     const image = format === 'png';
-    const result = image ? await encodePNG(await renderCanvas(tile, source)) : await vector(tile, source);
+    const result = image ? await clipboard.encodePNG(await renderCanvas(tile, source)) : await vector(tile, source);
     if (tile !== selected || tile.asset !== asset) return notify('Selection changed. Please try again.');
-    if (save) {
-      return saveBlob(image ? result : new Blob([result], { type: 'image/svg+xml' }), name);
-    }
-    if (image) await writeImage(result);
-    else await navigator.clipboard.writeText(result);
-    copied = null;
+    if (save) return clipboard.download(image ? result : new Blob([result], { type: 'image/svg+xml' }), name);
+    if (image) await clipboard.write(undefined, result);
+    else await clipboard.write(result);
     notify(format.toUpperCase() + ' copied');
   } catch {
-    if (format === 'png' && asset.format === 'html' && stopped && !galleryView) {
+    if (format === 'png' && asset.format === 'html' && stopped && !stage) {
       return notify('Open in Focus or press Play to capture a PNG');
     }
     notify(save ? 'Could not save ' + format.toUpperCase() : 'Could not copy. Try downloading instead.');
   }
 };
 
-function spaceMode(active) {
+function designFolder(path = folder) {
+  return (library ?? 'assets/') + (path && path !== trash ? path + '/' : '');
+}
+
+function selectionLinks(designs) {
+  const fileLink = tile => ({ file: library + tile.title, ...(tile.revision && { version: tile.revision.id }) });
+  if (selected && picks.length) {
+    const file = fileLink(selected), viewport = artSize(selected).join('x');
+    return picks.map(({ link, rect }) => ({
+      ...file,
+      ...link,
+      bounds: [rect.x, rect.y, rect.width, rect.height].map(Math.round).join(','),
+      viewport: link.viewport ?? viewport
+    }));
+  }
+  if (!designs) return [...selectionSet].filter(t => !isNote(t)).map(fileLink);
+  return designs.map(tile => ({ ...fileLink(tile), viewport: artSize(tile).join('x') }));
+}
+
+function visualReference() {
+  const designs = [...selectionSet].filter(t => !isNote(t));
+  if (!designs.length) return;
+  prompts.visualDialog(designs, picks.map(p => ({ ...p.rect })), selectionLinks(designs));
+}
+
+function noteContexts(items) {
+  return items.filter(t => t.note).map(t => ({
+    body: t.note.body, path: library + t.title,
+    links: t.note.links.map(link => ({ ...link, target: link.recovered || link.target, missing: missingLink(link) }))
+  }));
+}
+// Explicit notes come from Review and must not inherit a selection on the canvas.
+function sharePrompt(notes, edit = false) {
+  const items = notes ?? [...selectionSet];
+  withNotes(items, () => {
+    const links = notes ? [] : selectionLinks();
+    const context = noteContexts(items);
+    if (edit) return prompts.previewPrompt(links, context, savedReferences());
+    copyReference(prompts.promptText(links, context), notes ? 'Notes copied · Paste in chat' : 'Prompt copied · Paste in chat');
+  });
+}
+copyAI.onclick = () => sharePrompt();
+copyAI.oncontextmenu = e => { e.preventDefault(); sharePrompt(null, true); };
+let references = [];
+function addReferences(links) {
+  const added = links.map(link => ({ ...link, revision: targetOf(link)?.asset.url }));
+  references = prompts.distinct([...references, ...added]).slice(-100);
+  notify('Added to references · ' + references.length);
+}
+function savedReferences() {
+  return references.map(link => {
+    const target = targetOf(link);
+    return { ...link, missing: link.missing || (!link.folder && (!target || target.asset.url !== link.revision)) };
+  });
+}
+function buildReferences(note, save = false) {
+  const items = note ? [note] : [...selectionSet];
+  withNotes(items, () => {
+    const links = prompts.noteLinks(noteContexts(items));
+    if (note) return prompts.referenceBuilder(links, [note.title]);
+    const chosen = [...selectionLinks(), ...links];
+    if (save) return addReferences(chosen);
+    const scope = items.filter(t => t.note).map(t => t.title);
+    if (references.length) scope.unshift(prompts.draftKey('selection', chosen));
+    prompts.referenceBuilder([...savedReferences(), ...chosen], scope);
+  });
+}
+function createVariation(links = selectionLinks()) {
+  if (!links.length) return;
+  if (selected?.revision && links.some(link => link.version)) {
+    if (!confirm('Create an independent copy of this version in your project for the agent?')) return;
+    return versionsFor(selected,selected.revision,'variation');
+  }
+  const paths = ['', ...collections.keys()].map(designFolder);
+  prompts.variationPrompt(links, savedReferences(), paths, designFolder(selected?.folder));
+}
+
+function spaceMode(active = space) {
   space = active;
   viewport.classList.toggle('hand', isHand());
 }
@@ -2967,7 +2928,7 @@ document.onkeyup = event => {
 };
 window.onblur = () => {
   spaceMode(false);
-  cancelDrag();
+  finishDrag();
 };
 
 // Tool shortcuts also focus the viewport. Only Tab navigation needs its focus ring.
@@ -2975,7 +2936,11 @@ document.addEventListener('pointerdown', () => viewport.classList.remove('tab-fo
 document.onkeydown = event => {
   const { key, code, target, shiftKey } = event;
   viewport.classList.toggle('tab-focus', key === 'Tab');
-  if (document.querySelector('dialog[open], :popover-open')) return;
+  if ($('dialog[open], :popover-open')) return;
+  if (drag) {
+    if (key === 'Escape') finishDrag();
+    return;
+  }
   if (key === 'Escape' && target.matches('#comparison,#blend,#device,#custom-width')) return focusGallery();
   if (key === 'Escape' && !review.hidden) return toggleReview(false);
   if (event.isComposing || event.altKey || target.isContentEditable ||
@@ -2987,26 +2952,15 @@ document.onkeydown = event => {
     if (!event.repeat || repeat) action();
   };
   if (key === 'Escape') return run(() => {
-    if (pan) cancelDrag();
-    else if (assigning) {
+    if (assigning) {
       assigning = null;
       chooseTool('cursor');
     } else if (space) spaceMode(false);
-    else if (picks.length || pendingPick || region) clearReference();
-    else if (galleryView) focusGallery();
+    else if (picks.length || pendingPick) clearReference();
+    else if (stage) focusGallery();
     else if (tool !== 'cursor') chooseTool('cursor');
     else select(null);
   });
-  if (pan) return;
-  if (!galleryView && !command && target.dataset.resize && key.startsWith('Arrow'))
-    return run(() => {
-      const tile = target.closest('.tile');
-      const dx = Number(key === 'ArrowRight') - Number(key === 'ArrowLeft');
-      const dy = Number(key === 'ArrowDown') - Number(key === 'ArrowUp');
-      adjustSize(tile, target.dataset.resize, tile.w, tile.h, dx, dy, shiftKey);
-      commitSize(tile);
-      notify(tile.dataset.size);
-    }, true);
   if (command) {
     if (key === '+' || key === '=') return run($('#zoom-in').onclick, true);
     if (key === '-') return run($('#zoom-out').onclick, true);
@@ -3022,19 +2976,21 @@ document.onkeydown = event => {
       anchor = visible[0];
       updateSelection(new Set(visible), selected ?? anchor);
     });
-    if (letter === 'c' && selected && getSelection()?.isCollapsed && (picks.length || galleryView || folder === trash))
+    if (letter === 'c' && selected && getSelection()?.isCollapsed && (picks.length || stage || folder === trash))
       return run(copyButton.onclick);
     return;
   }
-  if (galleryView && (key === 'PageDown' || key === 'PageUp'))
-    return run(() => scrollDesign(designHeight * (key === 'PageDown' ? 0.9 : -0.9)), true);
+  if (stage && (key === 'PageDown' || key === 'PageUp'))
+    return run(() => scrollDesign(stage.size.h * (key === 'PageDown' ? 0.9 : -0.9)), true);
   if ((key === 'F10' && shiftKey) || key === 'ContextMenu') return run(() => openMenu(target));
-  if (picks.at(-1)?.link.target && (key === 'ArrowUp' || key === 'ArrowDown')) {
-    return run(() => inspect(key === 'ArrowUp' ? 'parent' : 'child', { seq: ++sequence }));
+  if (key.startsWith('Arrow')) {
+    const direction = key.slice(5);
+    if (!target.dataset.resize && picks.at(-1)?.link.target && (direction === 'Up' || direction === 'Down'))
+      return run(() => inspect(direction === 'Up' ? 'parent' : 'child', { seq: ++sequence }));
+    if (target.type !== 'radio') return run(() => move(direction, shiftKey, target), true);
   }
   if (code === 'Space' && !target.closest('button:not(.caption)')) return run(() => spaceMode(true));
-  if (key.startsWith('Arrow') && target.type !== 'radio') return run(() => move(key.slice(5), shiftKey), true);
-  if (galleryView && shiftKey && (code === 'Digit1' || key === '1')) return run(fitView);
+  if (stage && shiftKey && (code === 'Digit1' || key === '1')) return run(() => layoutView(true));
   if (shiftKey && (code === 'Digit2' || key === '2') && selected) return run(() => fit(selectionSet));
   if (key === 'Enter' && event.repeat) return event.preventDefault();
   if (key === 'Delete') {
@@ -3050,255 +3006,54 @@ document.onkeydown = event => {
       renameAsset(selected);
     }
   });
-  if (letter === 'c') return run(toggleCompare);
-  if (letter === 'f' && !preview.disabled) return run(togglePreview);
-  const toolButton = toolButtons.find(b => b.ariaKeyShortcuts === key.toUpperCase());
-  if (toolButton && !toolButton.disabled) return run(toolButton.onclick);
+  const button = shortcuts.get(key.toUpperCase());
+  if (button && !button.disabled) return run(button.onclick);
   if (key === '/') return run(() => { showSidebar(true); search.select(); });
 };
 
-async function replay(forward = false) {
-  if (!(forward ? redo : undo).length || updatesBlocked()) return;
-  setView();
-  try {
-    await replayOperation(forward);
-    notify(forward ? 'Redone' : 'Undone');
-  } catch {
-    notify('History stopped · File or workspace changed. Check Live sync.');
-  } finally { resumeUpdates(); }
-}
-// A layout switch or a locked resize may displace other tiles. Ordinary gestures only affect their targets.
-function boardState(paths = [], resizing = false) {
-  const all = !paths.length || !free || checkPlacement || paths.some(path => flags.get(path)?.position);
-  const points = all ? new Map(positions) : new Map(paths.map(path => [path, positions.get(path)]));
-  const dimensions = new Map();
-  if (resizing) for (const path of paths) {
-    const key = sizeKey(path);
-    dimensions.set(key, sizes.get(key));
+let revealNote, assigning;
+function openNote(tile, event, links = tile ? [] : selectionLinks()) {
+  if (!library || folder === trash || editor.open || drag) return;
+  if (!tile && assigning) {
+    const target = assigning;
+    assigning = null;
+    return saveChanges(target, { links });
   }
-  return { scope: folder, view: camera(), free, all, points, dimensions };
-}
-function boardAction(before) {
-  const points = changes(before.points, positions, before.all);
-  const dimensions = changes(before.dimensions, sizes);
-  if (!points.length && !dimensions.length && free === before.free) return;
-  const views = [before.view, camera()], modes = [before.free, free], scope = before.scope;
-  return forward => {
-    if (folder !== scope || search.value) openFolder(scope);
-    const i = Number(forward);
-    for (const [map, diff, lock] of [[positions, points, 'position'], [sizes, dimensions, 'size']]) {
-      for (const entry of diff) {
-        const key = entry[0], value = entry[i + 1];
-        if (flags.get(key.split('\0')[0])?.[lock]) continue;
-        if (value) map.set(key, value);
-        else map.delete(key);
-      }
+  const asset = tile?.asset;
+  const to = tile?.folder ?? selected?.folder ?? folder;
+  const point = !tile && event && !links.length ? canvasPoint(event.clientX, event.clientY) : null;
+  const save = (note, name) => changeFiles(async () => {
+    if (asset) return saveNote(identity(asset), note);
+    const item = await saveNote({ to, name }, note);
+    if (!stage && !links.length && (!folder || folder === to)) {
+      if (search.value) openFolder(folder);
+      revealNote = item.path;
+      if (point || free) return placeCopies(folder, [item], [{}], point ?? pastePoint({}));
+      selectPaths([item.path]);
     }
-    const mode = modes[i] || visible.some(t => t.flags.position && positions.has(t.title));
-    if (dimensions.length) saveSizes();
-    if (points.length) savePositions();
-    if (mode !== free) {
-      free = mode;
-      for (const tile of tiles.values()) restoreSize(tile);
-      filter();
-    } else {
-      for (const [key] of dimensions) {
-        const tile = tiles.get(key.split('\0')[0]);
-        if (tile) restoreSize(tile);
-      }
-      layout();
-    }
-    applyView(views[i]);
-    remember(true);
-  };
-}
-function revision(response, path) {
-  if (response.headers.has('X-History-Conflict')) notify('History could not follow the move');
-  if (response.headers.has('X-Note-Conflicts')) notify('Some notes changed · Check references in Notes');
-  const version = response.headers.get('X-Revisions');
-  const file = path.split('/').map(encodeURIComponent).join('/');
-  return { path, url: version && location.pathname + 'files/' + file + version };
-}
-function trashHistory(items, created = true, board, originals = []) {
-  recordFiles(originals, items, async (current, target, forward) => {
-    const restoring = forward === created;
-    if (current.some(item => tiles.get(item.path)?.asset.url !== item.url)) throw Error();
-    const next = [];
-    await trashFiles(current, restoring, next);
-    board?.(forward);
-    if (restoring) selectPaths(next.map(item => item.path));
-    return next;
+    trashHistory([item]);
   });
-}
-function noteHistory(item, before, after, previous) {
-  if (before.length + after.length > 256 * 1024) return notify('Note too large for Undo');
-  const { path, url } = previous;
-  recordFiles([{ path, url }], [item], async ([current], target, forward) => {
-    const response = await mutate('notes', 'POST', { ...current, text: forward ? after : before });
-    return [revision(response, path)];
-  });
-}
-const guides = $('#guides');
-function drawGuides(lines) {
-  while (guides.childElementCount > lines.length) guides.lastChild.remove();
-  lines.forEach(({ axis, from, to, at, label }, i) => {
-    const line = guides.children[i] ?? guides.appendChild(element('div'));
-    const vertical = axis === 'x';
-    Object.assign(line.style, {
-      left: (vertical ? at : from) + 'px',
-      top: (vertical ? from : at) + 'px',
-      width: (vertical ? 100 / zoom : to - from) + 'px',
-      height: (vertical ? to - from : 100 / zoom) + 'px'
-    });
-    if (!label) line.firstChild?.remove();
-    else if (line.textContent !== label) line.replaceChildren(element('span', label));
-  });
-}
-function dragPlacement(x, y, commit = false) {
-  const view = camera();
-  let dx = (x - pan.startX + view.left - pan.view.left) * 100 / zoom;
-  let dy = (y - pan.startY + view.top - pan.view.top) * 100 / zoom;
-  const moving = pan.moving ??= [...selectionSet];
-  const others = pan.others ??= visible.filter(t => !selectionSet.has(t));
-  const box = pan.boxBounds ??= bounds(moving);
-  const translated = { ...box, x: box.x + dx, y: box.y + dy };
-  const nearby = neighbors(translated, others);
-  const match = pan.event.altKey
-    ? { x: 0, y: 0, guides: [] }
-    : snap(translated, nearby, 600 / zoom);
-  dx += match.x;
-  dy += match.y;
-  drawGuides(match.guides);
-  if (!commit) return { dx, dy };
-  return settle(moving, others.map(freeBounds), dx, dy);
-}
-// Alignment uses a fraction of the free space along the chosen axis.
-function arrange(axis, placement, items = [...selectionSet]) {
-  items = items.filter(t => !t.flags.position);
-  if (!items.length || galleryView) return;
-  const before = boardState(items.map(tile => tile.title));
-  pinLayout();
-  const box = bounds(items);
-  const align = typeof placement === 'number';
-  const size = axis === 'x' ? 'w' : 'h';
-  const extra = axis === 'x' ? 0 : captionHeight;
-  const moving = new Set(items);
-  const occupied = visible.filter(t => !moving.has(t)).map(freeBounds);
-  const sort = align ? (axis === 'x' ? 'y' : 'x') : axis;
-  items.sort((a, b) => a[sort] - b[sort]);
-  const packed = placement === 'pack' ? pack(items, Math.max(240, width - panelEdge() - gap * 2)) : null;
-  const gaps = Math.max(1, items.length - 1);
-  const equal = placement === 'gaps';
-  const used = equal && items.reduce((n, t) => n + t[size] + extra, 0);
-  const spacing = equal && Math.max(16, (box[size] + extra - used) / gaps);
-  let start = box[axis];
-  const center = tile => tile[axis] + tile[size] / 2;
-  const first = center(items[0]), last = center(items.at(-1));
-  items.forEach((tile, i) => {
-    const rect = { x: tile.x, y: tile.y, w: tile.w, h: tile.h };
-    if (packed) {
-      rect.x = box.x + packed[i][0];
-      rect.y = box.y + packed[i][1];
-    } else if (align) {
-      rect[axis] = box[axis] + (box[size] - tile[size]) * placement;
-    } else if (equal) {
-      rect[axis] = start;
-      start += tile[size] + extra + spacing;
-    } else
-      rect[axis] = first + (last - first) * i / gaps - tile[size] / 2;
-    const { dx, dy } = settle([rect], occupied, 0, 0, align ? axis : '');
-    rect.x += dx;
-    rect.y += dy;
-    occupied.push(rect);
-    positions.set(tile.title, [rect.x, rect.y]);
-  });
-  savePositions();
-  layout();
-  record(boardAction(before));
-  remember();
+  editNote({ asset, to, links, event, library, load: () => completeNote(tile), save });
 }
 
-function toggleCompare() {
-  if (comparison) return setView();
-  if (!selectionActions().compare) return notify('Select at least two designs');
-  setView(selected, selectionInOrder().filter(t => !isNote(t)));
-}
-function endComparison() {
-  comparison.capture.abort();
-  gallery.classList.remove('overlay');
-  delete gallery.dataset.mode;
-  for (const tile of comparison.items) {
-    tile.reading = comparison.readings.get(tile);
-    frameWindow(tile)?.postMessage({ paused: false }, '*');
-    inspect('restore', tile.reading || { x: 0, y: 0 }, tile);
-    tile.classList.remove('variant');
-    if (tile.revision) {
-      renderer.forget(tile.art);
-      tile.remove();
-    }
-    for (const key of ['left', 'top', 'width', 'height', '--factor', '--individual']) tile.style.removeProperty(key);
-  }
-  const { origin, items } = comparison;
-  comparison = null;
-  if (origin) indexNotes();
-  return (origin ? [origin] : items).filter(tile => tile.isConnected && !tile.hidden);
-}
-$('#blend').oninput = e => gallery.style.setProperty('--blend', e.target.value + '%');
-$('#flip').onclick = $('#next').onclick;
-$('#recover').onclick = () => versionsFor(comparison.origin);
-function pauseComparison() {
-  comparison.capture.abort();
-  comparison.capture = new AbortController();
-  comparison.paused = !comparison.paused;
-  updatePlayback();
-  for (const t of comparison.items) frameWindow(t)?.postMessage({ paused: comparison.paused }, '*');
-  if (comparison.paused) {
-    clearReference();
-    notify('Static comparison · Play to inspect or scroll');
-  }
-  layoutView();
-}
-compareButton.onclick = toggleCompare;
-compareMode.onchange = () => {
-  saveSoon();
-  if (compareMode.value === 'Difference') notify('Live visual difference · Dynamic content and fonts may vary');
-  fitView();
-};
-syncScroll.onclick = e => {
-  const sync = e.currentTarget.ariaPressed !== 'true';
-  e.currentTarget.ariaPressed = sync;
-  if (sync && !comparison.paused) syncReading(comparison,selected);
-};
-
-const review = $('#review'),
-  marked = new Set();
+const marked = new Set();
 let comments = [];
-function canvasPoint({ clientX, clientY }) {
-  const rect = viewport.getBoundingClientRect(),
-    view = camera();
-  return [((clientX - rect.left + view.left) * 100) / zoom, ((clientY - rect.top + view.top) * 100) / zoom];
-}
 function targetOf(link) {
   if (link.folder || !link.file.startsWith(library)) return;
-  if (link.version) return comparison?.items.find(t => t.revision?.id === link.version && library + t.title === link.file);
+  if (link.version) return stage?.items?.find(t => t.revision?.id === link.version && library + t.title === link.file);
   const tile = tiles.get(link.file.slice(library.length));
   if (tile && !isNote(tile) && tile.folder !== trash) return tile;
 }
 async function completeNote(tile) {
   const { note, asset } = tile;
   if (!note.partial) return note;
-  try {
-    note.loading ??= sourceText(asset);
-    const text = await note.loading;
+  return note.loading ??= sourceText(asset).then(text => {
     if (tile.asset !== asset || !tile.isConnected) throw Error('Note changed');
     const full = readNote(text);
-    if (!note.header) note.links = full.links;
-    delete note.search;
-    Object.assign(note, { original: text, body: full.body, resolved: full.resolved, partial: false });
-    return note;
-  } finally {
-    delete note.loading;
-  }
+    if (note.header) full.links = note.links;
+    tile.note = { ...full, original: text };
+    return tile.note;
+  }).finally(() => { delete note.loading; });
 }
 
 async function withNotes(items, run) {
@@ -3407,8 +3162,8 @@ function updatePins(tile, rects) {
     pin.title = (link.missing ? 'Needs reassignment · ' : '') + note.note.body.slice(0, 220);
     pin.textContent = (link.missing ? '!' : note.note.resolved ? '✓' : '') + note.number;
     pin.style.left = x + 'px';
-    pin.style.top = y + (galleryView && !comparison ? 0 : captionHeight) + 'px';
-    pin.onclick = e => openNote(note.asset, e);
+    pin.style.top = y + (inFocus() ? 0 : captionHeight) + 'px';
+    pin.onclick = e => openNote(note, e);
     if (!pin.isConnected) tile.append(pin);
   });
   if (changed) renderReview();
@@ -3421,17 +3176,23 @@ function missingLink(link) {
 function missingNote(t) {
   return t.note.links.some(missingLink);
 }
-async function saveChanges(tile, changes) {
-  const { path, url } = tile.asset;
-  try {
-    const note = await completeNote(tile);
-    const text = writeNote({ ...note, ...changes });
-    const response = await mutate('notes', 'POST', { path, url, text });
-    noteHistory(revision(response, path), note.original, text, { path, url });
-    notify('Saved · ' + path);
-  } catch {
-    notify('Note changed · Reopen it to continue');
-  }
+function writeMarkdown(file, text) {
+  return mutate('notes', { ...file, text });
+}
+async function saveNote(file, note) {
+  const previous = note.original, text = writeNote(note);
+  const item = await writeMarkdown(file, text);
+  if (previous !== undefined && previous.length + text.length > 256 * 1024) return notify('Saved · Note too large for Undo');
+  notify('Saved · ' + item.path);
+  if (previous === undefined) return item;
+  recordFiles([file], [item], async ([current], target, forward) =>
+    [await writeMarkdown(current, forward ? text : previous)]);
+}
+function saveChanges(tile, changes) {
+  return changeFiles(async () => {
+    const file = identity(tile.asset);
+    await saveNote(file, { ...await completeNote(tile), ...changes });
+  }, 'Note changed · Reopen it to continue');
 }
 function locateNote(tile) {
   toggleReview(false);
@@ -3508,7 +3269,7 @@ function renderReview() {
       text.title = 'Locate · ' + tile.title;
       const tools = element('div');
       tools.append(
-        button('Edit', e => openNote(tile.asset, e)),
+        button('Edit', e => openNote(tile, e)),
         button(tile.note.resolved ? 'Reopen' : 'Resolve', () => saveChanges(tile, { resolved: !tile.note.resolved })),
         button('Reassign', () => {
           toggleReview(false);
@@ -3552,139 +3313,6 @@ pins.onclick = e => {
   for (const tile of anchored) if (onscreen.has(tile.art)) refreshPins(tile);
 };
 
-function duplicate() {
-  if (folder === trash || !selected) return;
-  if (selected.revision && !picks.length) return versionsFor(selected, selected.revision, 'variant');
-  if (picks.length) return copyInternal('create');
-  const items = captureItems();
-  setView();
-  pasteSelection(items, true);
-}
-function visualReference() {
-  const designs = [...selectionSet].filter(t => !isNote(t));
-  if (!designs.length) return;
-  const links = selectionLinks(designs);
-  visualDialog(designs, picks.map(p => ({ ...p.rect })), links, contextText(links,true,'Reference:') + '\n\nTask: ',
-    copyReference,saveBlob,() => { copied = null; notify('Visual reference copied'); });
-}
-async function copyImage(tile) {
-  try {
-    const items = captureItems();
-    const blob = await capture(tile);
-    if (selected !== tile || tile.asset.url !== items[0].url) return notify('Selection changed. Please try again.');
-    const text = 'Open Canvas image · ' + crypto.randomUUID();
-    await writeImage(blob, text);
-    copied = tile.revision ? null : { items, digest: await sourceDigest(text) };
-    notify('PNG copied');
-  } catch {
-    notify('Could not copy image');
-  }
-}
-async function copyInternal(mode = 'copy', staticOnly = false) {
-  const tile = selected, selection = picks;
-  if (!selection.length) return;
-  const version = tile.asset;
-  try {
-    const parts = await extractParts(tile, selection, staticOnly);
-    if (version !== tile.asset || !tile.isConnected || selected !== tile || picks !== selection) throw Error();
-    const label = parts.some(p => p.bitmap)
-      ? 'Includes static PNG · No interaction'
-      : 'Editable markup · Check styles and scripts';
-    if (mode === 'create') {
-      setView();
-      chooseTool('cursor');
-      if (!(await importParts(parts))) return;
-    } else if (mode === 'export') {
-      for (const part of parts)
-        saveBlob(
-          part.blob ?? new Blob([part.data], { type: part.name.endsWith('svg') ? 'image/svg+xml' : 'text/html' }),
-          part.name
-        );
-    } else {
-      const token = crypto.randomUUID();
-      const text = parts.length === 1 && !parts[0].bitmap ? parts[0].data : 'Open Canvas selection · ' + token;
-      const digest = await sourceDigest(text);
-      if (parts.length === 1 && parts[0].bitmap) await writeImage(parts[0].blob, text);
-      else await navigator.clipboard.writeText(text);
-      copied = { parts, token, digest };
-    }
-    notify((mode === 'copy' ? 'Copied · ' : '') + label);
-  } catch {
-    notify('Selection unavailable · Try a smaller region or use Create component');
-  }
-}
-function pasteText(text, html) {
-  const data = text.trim();
-  try {
-    if (/^(?:<\?xml[^>]*>\s*)?<svg[\s>]/i.test(data)) return importParts([validateMarkup('Pasted.svg', data)]);
-    if (
-      /^<(?:!doctype|html|head|body|style|script|title|section|div|button|main|article|canvas|header|footer|form|nav|p|h[1-6])\b/i.test(
-        data
-      )
-    ) {
-      return importParts([validateMarkup('Pasted.html', data)]);
-    }
-    if (html || /^<[a-z]/i.test(data)) {
-      const run = () => importParts([validateMarkup('Pasted.html', html || data)]);
-      if (!data) return run();
-      return popup(pointer?.x ?? innerWidth / 2, pointer?.y ?? innerHeight / 2, [
-        ['Paste text as note', () => importParts([{ name: 'Note.note.md', data: text }])],
-        ['Paste as HTML', run]
-      ]);
-    }
-    if (data) importParts([{ name: 'Note.note.md', data: text }]);
-  } catch (e) {
-    notify(e.message);
-  }
-}
-async function importFiles(files) {
-  const scope = folder;
-  try {
-    const parts = [];
-    for (const file of files) parts.push(await importFile(file));
-    if (scope === folder && !galleryView) await importParts(parts);
-  } catch (e) {
-    notify(e.message);
-  }
-}
-function importParts(parts) {
-  if (!parts.length || folder === trash || galleryView) return;
-  if (search.value) openFolder(folder);
-  const scope = folder;
-  const start = pastePoint(parts[0]);
-  return changeFiles(async () => {
-    const files = [];
-    try {
-      for (const { name, data, sourceFolder } of parts) {
-        const response = await mutate('import', 'POST', { to: scope || sourceFolder || '', name, data });
-        files.push(revision(response, await response.json()));
-      }
-    } catch (error) {
-      if (!files.length) throw error;
-    }
-    if (scope === folder && !galleryView) placeCopies(scope, files, parts, start);
-    else trashHistory(files);
-    if (files.length < parts.length) {
-      notify('Imported ' + files.length + ' of ' + parts.length + ' · Check file format, size and folder');
-      return false;
-    }
-    notify('Created ' + files.length + ' file' + (files.length > 1 ? 's' : ''));
-    return true;
-  }, 'Import stopped · Check file format, size and folder');
-}
-$('#import').onchange = e => {
-  importFiles([...e.target.files]);
-  e.target.value = '';
-};
-$('#empty').ondragover = viewport.ondragover = e => {
-  if (e.dataTransfer.types.includes('Files') && folder !== trash && !galleryView) e.preventDefault();
-};
-$('#empty').ondrop = viewport.ondrop = e => {
-  e.preventDefault();
-  pointer = { x: e.clientX, y: e.clientY };
-  if (e.dataTransfer.files.length) importFiles([...e.dataTransfer.files]);
-};
-
 const popup = popupMenu($('#context'), mod);
 function alignmentActions({ distribute } = selectionActions()) {
   const modes = [
@@ -3716,10 +3344,17 @@ function aiActions({ design, note } = selectionActions()) {
   ];
 }
 
+for (const [trigger, actions] of [[arrangeButton, alignmentActions], [aiTools, aiActions]]) {
+  trigger.onclick = () => {
+    const { left, bottom } = trigger.getBoundingClientRect();
+    popup(left, bottom, actions());
+  };
+}
+
 function moveAction(items) {
   const source = items[0].folder;
   const mixed = items.some(tile => tile.folder !== source);
-  return ['Move to folder', ['', ...folderOrder]
+  return ['Move to folder', ['', ...collections.keys()]
     .filter(path => mixed || path !== source)
     .map(path => [path || 'Root', () => drop({ path }, items)])];
 }
@@ -3728,10 +3363,10 @@ function noteActions(tile, x, y) {
   popup(x, y, [
     ['Copy to AI', () => sharePrompt([tile])],
     ['Copy text', () => withNotes([tile], () => copyReference(tile.note.body, 'Text copied'))],
-    ['Edit or reply', () => openNote(tile.asset)],
+    ['Edit or reply', () => openNote(tile)],
     ['AI tools', aiActions({ note: tile })],
     ['Copy path', () => copy([tile.title])],
-    ['Download Markdown', () => download(tile.asset.url, tile.asset.name)],
+    ['Download Markdown', () => clipboard.download(tile.asset.url, tile.asset.name)],
     '-',
     ['Duplicate', () => pasteSelection(captureItems([tile]), true)],
     ['Rename', () => { toggleReview(false); renameAsset(tile); }],
@@ -3741,8 +3376,8 @@ function noteActions(tile, x, y) {
   ]);
 }
 function adjustViewport(tile) {
-  if (comparison) {
-    const { widths } = comparison;
+  if (stage?.items) {
+    const { widths } = stage;
     const input = prompt('CSS width · 0 to reset', widths.get(tile) || 0);
     if (!input?.trim()) return;
     const value = Number(input);
@@ -3766,21 +3401,21 @@ function adjustViewport(tile) {
   commitSize(tile);
 }
 function contextFor(tile, x, y) {
-  if (pan || document.querySelector('dialog[open]')) return;
+  if (drag || $('dialog[open]')) return;
   if (tile && !selectionSet.has(tile)) select(tile);
   const add = ['Add note', () => openNote(undefined, { clientX: x, clientY: y }), 'N'];
   const pasteHere = ['Paste', () => { pointer = { x, y }; pasteClipboard(); }, 'Ctrl+V'];
   const path = [selectionSet.size > 1 ? 'Copy paths' : 'Copy path', selection.onclick, 'Ctrl+Shift+C'];
   if (folder === trash) return tile && popup(x, y, [['Restore', restore.onclick], path]);
   if (!tile) {
-    if (galleryView) return;
+    if (stage) return;
     select(null);
     return popup(x, y, [
       pasteHere,
       add,
       ['New folder', $('#new-folder').onclick],
       ['Import files', $('#import-start').onclick],
-      ['Copy design instructions', () => copyReference(designInstructions(designFolder()), 'Instructions copied')],
+      ['Copy design instructions', () => copyReference(prompts.designInstructions(designFolder()), 'Instructions copied')],
       ['Show favorites', () => statusFilter('favorite')],
       ['Show approved designs', () => statusFilter('approved')],
       ['Export workspace', exportWorkspace], ['Import workspace', importWorkspace],
@@ -3795,19 +3430,19 @@ function contextFor(tile, x, y) {
   }
   const actions = selectionActions();
   const { single, compare, design, arrange, canExport, focus } = actions;
-  const onBoard = !galleryView;
+  const onBoard = !stage, comparison = stage?.items;
   if (tile.note && single) return noteActions(tile, x, y);
-  const prompts = ['AI tools', aiActions(actions)];
+  const tools = ['AI tools', aiActions(actions)];
   const resizable = onBoard && single && !tile.flags.size;
   const stepper = $('#stepper');
   const entries = [
     ['Copy to AI', copyAI.onclick],
     [picks.length ? 'Copy selection' : single && tile.asset.image ? 'Copy image' : 'Copy source',
-      copyButton.onclick, (picks.length || galleryView) && 'Ctrl+C'],
+      copyButton.onclick, (picks.length || stage) && 'Ctrl+C'],
     add,
-    focus && (onBoard || comparison) && ['Open in Focus', togglePreview, 'F']
+    focus && !inFocus() && ['Open in Focus', togglePreview, 'F']
   ];
-  if (galleryView && !comparison && !stepper.hidden && !stepper.offsetWidth) {
+  if (inFocus() && !stepper.hidden && !stepper.offsetWidth) {
     entries.push(['Previous design', $('#prev').onclick, '←'], ['Next design', $('#next').onclick, '→']);
   }
   if (picks.length) {
@@ -3816,7 +3451,7 @@ function contextFor(tile, x, y) {
       ...entries,
       ['Create component', duplicate, 'Ctrl+D'],
       '-',
-      prompts,
+      tools,
       element && ['Select parent', () => inspect('parent', { seq: ++sequence }), '↑'],
       element && ['Select child', () => inspect('child', { seq: ++sequence }), '↓'],
       ['Select component', () => chooseTool('cursor'), 'V'],
@@ -3833,13 +3468,13 @@ function contextFor(tile, x, y) {
     single && onBoard && ['Rename', () => renameAsset(tile), 'F2'],
     onBoard && moveAction(selectionInOrder()),
     '-',
-    prompts,
+    tools,
     ['Review', [
       single && ['Version history', () => versionsFor(tile)],
       tile.revision && ['Restore this version', () => versionsFor(tile, tile.revision, 'restore')],
       tile.revision && ['Create variant', () => versionsFor(tile, tile.revision, 'variant')],
       single && ['Design issues', () => issuesFor(tile)],
-      design && ['Present selection', () => present(comparison?.items ?? [...selectionSet])],
+      design && ['Present selection', () => present(comparison ?? [...selectionSet])],
       onBoard && [tile.flags.favorite ? 'Remove favorite' : 'Favorite', () => flag(selectionSet, 'favorite', !tile.flags.favorite)],
       onBoard && [tile.flags.approved ? 'Remove approval' : 'Approved', () => flag(selectionSet, 'approved', !tile.flags.approved)],
       onBoard && ['Lock or unlock', [
@@ -3849,7 +3484,7 @@ function contextFor(tile, x, y) {
         ['Unlock', () => flag(selectionSet, 'both', false)]
       ]]
     ]],
-    (onBoard || comparison) && ['Layout', [
+    !inFocus() && ['Layout', [
       comparison && !gallery.classList.contains('overlay') && ['Individual width…', () => adjustViewport(tile)],
       arrange && ['Align and distribute', alignmentActions(actions)],
       resizable && ['Viewport and scale…', () => adjustViewport(tile)],
@@ -3862,7 +3497,7 @@ function contextFor(tile, x, y) {
       [single ? 'Download original' : 'Download ZIP', downloadButton.onclick, 'Ctrl+Shift+D'],
       canExport && ['Export formats', () => formats.showPopover()]
     ]],
-    galleryView && !tile.revision && ['Copy design link', $('#design-link').onclick],
+    stage && !tile.revision && ['Copy design link', $('#design-link').onclick],
     '-',
     !tile.revision && ['Move to Trash', trashSelection, 'Delete']
   ]);
@@ -3871,7 +3506,7 @@ viewport.oncontextmenu = selection.oncontextmenu = sideFolders.oncontextmenu = e
   if (event.target.closest('input, textarea, select, [contenteditable]')) return;
   if (event.currentTarget === sideFolders && !event.target.closest('.collection, .tree-file')) return;
   event.preventDefault();
-  if (pan && !pan.moved && !pan.axis) cancelDrag();
+  if (drag && !drag.event && !drag.axis && !drag.region) finishDrag();
   openMenu(event.target, event.clientX, event.clientY);
 };
 
@@ -3909,7 +3544,7 @@ function openMenu(target, x, y) {
 }
 
 function versionRequest(asset, action, id, name) {
-  return mutate('versions', 'POST', { path: asset.path, url: asset.url, action, id, name });
+  return mutate('versions', { ...identity(asset), action, id, name });
 }
 function captureLater(tile) {
   clearTimeout(tile.historyTimer);
@@ -3923,7 +3558,7 @@ function captureLater(tile) {
 function versionsFor(tile, row, requested = 'list') {
   const origin = tile.originTile || tile;
   const asset = tile.revision ? tile.baseAsset : origin.asset;
-  const scope = folder, originalSelection = selected, originalCompare = comparison;
+  const scope = folder, originalSelection = selected, originalCompare = stage?.items;
   const targets = requested === 'variation' ? picks.map(p => ({ ...p.link })) : [];
   async function run(action, version, name, box) {
     if (action === 'restore' && !confirm('Replace ' + asset.path + '? The current version will be saved first.')) return;
@@ -3931,26 +3566,23 @@ function versionsFor(tile, row, requested = 'list') {
       if (box?.ariaBusy === 'true') return;
       if (box) box.ariaBusy = 'true';
       const prepare = action === 'variation';
-      const response = await versionRequest(asset, prepare ? 'variant' : action, version?.id, name);
-      const result = await response.json();
-      const active = scope === folder && originalSelection === selected && comparison === originalCompare &&
+      const result = await versionRequest(asset, prepare ? 'variant' : action, version?.id, name);
+      const active = scope === folder && originalSelection === selected && stage?.items === originalCompare &&
         (!box || box.open) && origin.isConnected;
       box?.close();
       if (action === 'restore' || action === 'variant' || prepare) {
-        if (action !== 'restore') trashHistory([revision(response, result)]);
-        if (!active) return notify('Updated · ' + result);
-        if (comparison) setView();
-        selectPaths([result]);
-        if (prepare) return createVariation((targets.length ? targets : [{}]).map(link => ({ ...link,file:library + result })));
-        return notify((action === 'variant' ? 'Created ' : 'Restored ') + result);
+        const { path } = result;
+        if (action !== 'restore') trashHistory([result]);
+        if (!active) return notify('Updated · ' + path);
+        if (stage?.items) setView();
+        selectPaths([path]);
+        if (prepare) return createVariation((targets.length ? targets : [{}]).map(link => ({ ...link, file: library + path })));
+        return notify((action === 'variant' ? 'Created ' : 'Restored ') + path);
       }
       if (!active || origin.asset !== asset) return notify('Selection or version changed');
       historyPanel(asset, result.sort((a,b) => b.time - a.time), !!origin.flags.track, {
-        variation: (version, panel) => {
-          if (confirm('Create an independent project copy for your agent to reference?')) run('variation', version, '', panel);
-        },
         run, track: value => flag([origin], 'track', value),
-        compare: (a, b) => compareHistory(origin, a, b), copy: copyReference
+        compare: (a, b) => compareHistory(origin, a, b)
       });
     } catch {
       if (box) box.ariaBusy = 'false';
@@ -4006,8 +3638,7 @@ function issuesFor(tile) {
   if (!list.length) box.append(element('p', 'No issues reported in this preview.'));
   for (const text of list) {
     const row = element('section', text);
-    const actions = element('div', null, 'row');
-    actions.append(button('Copy', () => copyReference(text, 'Issue copied')), button('Ignore', () => {
+    row.append(controls(button('Copy', () => copyReference(text, 'Issue copied')), button('Ignore', () => {
       tile.ignoredIssues ??= new Set();
       tile.ignoredIssues.add(text);
       tile.issues = list.filter(t => t !== text);
@@ -4015,15 +3646,13 @@ function issuesFor(tile) {
       if (!tile.issues.length) badge?.remove();
       else if (badge) badge.textContent = '⚠ ' + tile.issues.length;
       box.close();
-    }));
-    row.append(actions);
+    })));
     box.append(row);
   }
-  const footer = element('div', null, 'row');
-  footer.append(button('Recheck', () => {
+  const footer = controls(button('Recheck', () => {
     box.close();
     resetIssues(tile);
-    if (!galleryView) locate(tile);
+    if (!stage) locate(tile);
     renderer.prioritize(tile);
     syncArt(tile.art, true);
   }));
@@ -4042,33 +3671,30 @@ function applyFlags(tile) {
   const { favorite, approved, position, size } = tile.flags;
   const label = [favorite && 'favorite', approved && 'approved', (position || size) && 'locked'].filter(Boolean).join(' ');
   tile.classList.toggle('fixed-size', !!size);
-  for (const button of [tile.button, tile.tree]) if (button) {
-    button.dataset.marks = label;
-    drawMarks(button);
-  }
+  drawMarks(tile.button, label);
+  if (tile.tree) drawMarks(tile.tree, label);
 }
 function flag(items, key, value = true) {
   for (const tile of items) {
     const next = { ...tile.flags };
     for (const k of key === 'both' ? ['position','size'] : [key]) next[k] = value;
     if (next.size && !tile.flags.size) {
-      sizes.set(sizeKey(tile.title), [tile.w, tile.h, tile.scale]);
+      sizes.set(sizeKey(tile.title, folder), [tile.w, tile.h, tile.scale]);
       tile.manual = true;
     }
     if (Object.values(next).some(Boolean)) flags.set(tile.title, next);
     else flags.delete(tile.title);
     applyFlags(tile);
   }
-  if (['size','both'].includes(key) && value) saveSizes();
+  if (['size','both'].includes(key) && value) savePreference(sizesKey, sizes);
   if (['position','both'].includes(key) && value && !free) {
     for (const tile of items) positions.set(tile.title, [tile.x, tile.y]);
     pinLayout();
-    checkPlacement = true;
-    layout();
-    savePositions();
+    filter();
+    savePreference(keysFor().positions, positions);
     remember();
   }
-  saveFlags();
+  savePreference(marksKey, flags);
   updateSelectionTools();
   if (['favorite','approved'].includes(key) && search.value.startsWith('#')) filter();
 }
@@ -4096,54 +3722,12 @@ function statusFilter(status) {
   search.oninput();
   showSidebar(true);
 }
-let references = [];
-function addReferences(links) {
-  const added = links.map(link => ({ ...link, revision: targetOf(link)?.asset.url }));
-  references = distinct([...references, ...added]).slice(-100);
-  notify('Added to references · ' + references.length);
-}
-function savedReferences() {
-  return references.map(link => {
-    const target = targetOf(link);
-    return { ...link, missing: link.missing || (!link.folder && (!target || target.asset.url !== link.revision)) };
-  });
-}
-function buildReferences(note, save = false) {
-  const items = note ? [note] : [...selectionSet];
-  withNotes(items, () => {
-    const links = noteLinks(noteContexts(items));
-    if (note) return referenceBuilder(links, copyReference, [note.title]);
-    const chosen = [...selectionLinks(), ...links];
-    if (save) return addReferences(chosen);
-    const scope = items.filter(t => t.note).map(t => t.title);
-    if (references.length) scope.unshift(draftKey('selection', chosen));
-    referenceBuilder([...savedReferences(), ...chosen], copyReference, scope);
-  });
-}
-function createVariation(links = selectionLinks()) {
-  if (!links.length) return;
-  if (selected?.revision && links.some(link => link.version)) {
-    if (!confirm('Create an independent copy of this version in your project for the agent?')) return;
-    return versionsFor(selected,selected.revision,'variation');
-  }
-  const paths = ['', ...folderOrder].map(designFolder);
-  variationPrompt(links, savedReferences(), paths, designFolder(selected?.folder), copyReference);
-}
-function toolbarMenu(button, actions) {
-  button.onclick = () => {
-    const rect = button.getBoundingClientRect();
-    popup(rect.left, rect.bottom, actions());
-  };
-}
-toolbarMenu(arrangeButton, alignmentActions);
-toolbarMenu(aiTools, aiActions);
-
 function exportWorkspace() {
   remember();
   try {
     const data = readWorkspace(storageId, collections.keys());
     const { workspace } = validateWorkspace(data, tiles, collections);
-    saveBlob(new Blob([JSON.stringify(workspace, null, 2)], { type:'application/json' }), 'project.opencanvas.json');
+    clipboard.download(new Blob([JSON.stringify(workspace, null, 2)], { type:'application/json' }), 'project.opencanvas.json');
   } catch { notify('Could not export workspace · Check stored preferences'); }
 }
 
@@ -4153,8 +3737,7 @@ function reloadPreferences() {
   const view = openLibrary(library, collections.keys());
   for (const tile of tiles.values()) applyFlags(tile);
   renderTree();
-  markFolder();
-  filter();
+  filter({ restore: true });
   restoreView(view);
   indexNotes();
   renderer.refresh();
@@ -4170,11 +3753,10 @@ function importWorkspace() {
     try {
       const data = JSON.parse(await file.text());
       const { skipped } = validateWorkspace(data, tiles, collections);
-      if (galleryView || updatesBlocked()) return notify('Return to Canvas and try again');
+      if (stage || updatesBlocked()) return notify('Return to Canvas and try again');
       const box = dialog('Import workspace');
       box.append(element('p', 'Merge keeps unlisted items. Replace resets layout and visual preferences. Designs and automatic version capture stay unchanged. Use Undo to recover the previous workspace.'));
       if (skipped.length) box.append(element('p', skipped.length + ' unavailable paths skipped · ' + skipped.slice(0,5).join(', ')));
-      const row = element('div', null, 'row');
       function apply(merge) {
         try {
           remember();
@@ -4187,8 +3769,7 @@ function importWorkspace() {
           notify('Workspace imported · ' + mod + '+Z to restore');
         } catch { box.append(element('p', 'Preferences unavailable. Check browser storage.')); }
       }
-      row.append(button('Merge', () => apply(true), true), button('Replace', () => apply(false)));
-      box.append(row);
+      box.append(controls(button('Merge', () => apply(true), true), button('Replace', () => apply(false))));
     } catch { notify('Invalid workspace or unsupported version'); }
   };
   input.showPicker();

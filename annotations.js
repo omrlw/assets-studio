@@ -25,17 +25,22 @@ export function writeNote({ body, links, resolved }) {
   return lines.map(line => line.replace(/[\r\n]/g, ' ')).join('\n') + '\n\n## Note\n' + body;
 }
 
+export const parentPath = path => path.substring(0, path.lastIndexOf('/'));
+
+// Resolve the original path once. Moving A to B and B to C must not turn A into C.
+export function movedPath(path, moves) {
+  for (let from = path; from; from = parentPath(from)) {
+    if (moves.has(from)) return moves.get(from) + path.slice(from.length);
+  }
+  return path;
+}
+
 export function changeLinks(text, paths) {
   const { header } = readNote(text);
   if (!header) return text;
-  return (
-    header.replace(/^(File|Folder): (.+)$/gm, (line, key, path) => {
-      for (const [from, to] of paths) {
-        if (path === from || path.startsWith(from + '/')) return key + ': ' + to + path.slice(from.length);
-      }
-      return line;
-    }) + text.slice(header.length)
-  );
+  const moves = paths instanceof Map ? paths : new Map(paths);
+  return header.replace(/^(File|Folder): (.+)$/gm, (_, key, path) =>
+    key + ': ' + movedPath(path, moves)) + text.slice(header.length);
 }
 
 export function describe(link) {

@@ -1,5 +1,5 @@
-import { versionStore, historyHandler } from './versions.js';
-import { changeLinks } from './annotations.js';
+import { versionStore, VersionConflict, snapshotLimit } from './versions.js';
+import { changeLinks, movedPath, parentPath } from './annotations.js';
 import fs from 'node:fs';
 import {
   copyFile,
@@ -47,7 +47,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   };
   const pages = new Map([[base, 'index.html']]);
   for (const name of [
-    'studio.css', 'welcome.svg', 'studio.js', 'workspace.js', 'rendering.js', 'geometry.js', 'comparison.js',
+    'studio.css', 'welcome.svg', 'studio.js', 'workspace.js', 'rendering.js', 'geometry.js',
     'context.js', 'notes.js', 'annotations.js', 'portability.js', 'clipboard.js', 'history.js',
     'inspect.js', 'svg-export.js', 'zip.js'
   ]) pages.set(base + name, name);
@@ -68,7 +68,6 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   }
 
   const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
-  class VersionConflict extends Error {}
 
   // Check both the path (including parent directories) and the opened file.
   async function readVersion({ path, url }, read) {
@@ -87,6 +86,14 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   }
 
   const inTrash = file => file.path.startsWith('.trash/');
+  const filePath = (folder, name) => folder ? folder + '/' + name : name;
+  const fileURL = path => fileBase + path.split('/').map(encodeURIComponent).join('/');
+
+  function currentFile(item, deleted = false) {
+    const file = files.get(item?.path);
+    if (!file || file.url !== item.url || inTrash(file) !== deleted) throw new VersionConflict();
+    return file;
+  }
 
   // Create a new path exclusively, even on volumes without hard links.
   async function placeFile(source, output) {
@@ -111,43 +118,35 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
 
   const extensionOf = name => (/\.note\.md$/i.test(name) ? name.slice(-8) : extname(name));
 
-  async function placeUnique(source, name, destination, createParents = false) {
-    const prefix = destination.slice(0, -name.length);
-    const parent = await checkedParent(prefix, createParents);
+  async function placeUnique(source, path, createParents = false, exact = false) {
+    const name = basename(path), folder = parentPath(path);
+    const parent = await checkedParent(folder, createParents);
     const extension = extensionOf(name);
     const stem = basename(name, extension);
     for (let i = 1; ; i++) {
       const target = i === 1 ? name : stem + ' (' + i + ')' + extension;
       try {
         await placeFile(source, join(parent, target));
-        schedule('rename', prefix + target);
-        return prefix + target;
+        const placed = filePath(folder, target);
+        schedule('rename', placed);
+        return placed;
       } catch (error) {
-        if (error.code !== 'EEXIST') throw error;
+        if (exact || error.code !== 'EEXIST') throw error;
       }
     }
   }
 
-  async function moveAsset(file, { permanent, folder, exact } = {}) {
+  async function moveAsset(file, { permanent, destination, exact } = {}) {
     const before = await readVersion(file);
     if (!before) throw new VersionConflict();
     const source = join(directory, file.path);
     let placed;
     if (!permanent) {
       // Mirror the source path in Trash so restoring survives restarts.
-      const destination =
-        folder !== undefined
-          ? (folder ? folder + '/' : '') + file.name
-          : inTrash(file)
-            ? file.path.slice('.trash/'.length)
-            : '.trash/' + file.path;
+      const trashMove = destination === undefined;
+      if (trashMove) destination = inTrash(file) ? file.path.slice('.trash/'.length) : '.trash/' + file.path;
       if (inTrash(file) && /^\.trash\//i.test(destination)) throw new VersionConflict();
-      if (exact) {
-        await checkedParent(folder, false);
-        await placeFile(source, join(directory, destination));
-        placed = destination;
-        schedule('rename', destination);
-      } else placed = await placeUnique(source, file.name, destination, folder === undefined);
+      placed = await placeUnique(source, destination, trashMove, exact);
       // A hard link changes ctime. Never unlink a replacement or a racing save.
       const target = join(directory, placed);
       if ((await realpath(target)) !== target || !(await lstat(target)).isFile()) throw new VersionConflict();
@@ -219,27 +218,21 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
       throw error;
     }
     if (restore) await cleanTrashParents(source);
-    await followHistory(res, [[from,next]]);
+    await relink(res, [[from, next]], false);
     schedule('rename', from);
     schedule('rename', next);
     res.end(JSON.stringify(restore ? next : original));
   }
 
-  async function readJSON(req, res, limit = 4 * 1024 * 1024) {
+  class BodyTooLarge extends Error {}
+  async function readJSON(req, limit = 4 * 1024 * 1024) {
     let body = '';
     req.setEncoding('utf8');
     for await (const chunk of req) {
       body += chunk;
-      if (body.length > limit) {
-        res.writeHead(413).end();
-        return;
-      }
+      if (body.length > limit) throw new BodyTooLarge();
     }
-    try {
-      return JSON.parse(body);
-    } catch {
-      res.writeHead(400).end();
-    }
+    return JSON.parse(body);
   }
 
   // Publish complete files only. Copies must never share an inode with the original.
@@ -249,13 +242,21 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     try {
       await writeFile(temp, content, { flag: 'wx', flush: !!original });
       if (copySource && !(await readVersion(copySource))) throw new VersionConflict();
-      if (original) {
+      if (!original) return await placeUnique(temp, filePath(to, name));
+      if (!(await readVersion(original))) throw new VersionConflict();
+      const source = join(directory, original.path), target = join(parent, name);
+      if (source === target || (source.toLowerCase() === target.toLowerCase() &&
+          (await realpath(target).catch(() => null)) === source && !(await lstat(target)).isSymbolicLink())) {
+        await rename(temp, target);
+      } else {
+        await placeFile(temp, target);
         if (!(await readVersion(original))) throw new VersionConflict();
-        await rename(temp, join(directory, original.path));
-        schedule('change', original.path);
-        return original.path;
+        await unlink(source);
       }
-      return await placeUnique(temp, name, (to ? to + '/' : '') + name);
+      const path = filePath(to, name);
+      if (path !== original.path) schedule('rename', original.path);
+      schedule('rename', path);
+      return path;
     } finally {
       await unlink(temp).catch(() => {});
     }
@@ -263,30 +264,28 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
 
   // Receipts identify the exact revisions created by this request, even before SSE catches up.
   async function receipt(res, paths, inline = false) {
-    const items = [];
     if (!inline && paths.length > 128) return;
+    const items = [];
     for (const path of paths) {
-      const stat = await lstat(join(directory, path), { bigint: true });
-      items.push(fileBase + path.split('/').map(encodeURIComponent).join('/') + version(stat));
+      const suffix = version(await lstat(join(directory, path), { bigint: true }));
+      items.push(inline ? { path, url: fileURL(path) + suffix } : suffix);
     }
-    if (inline) return paths.map((path, i) => ({ path, url: items[i] }));
-    res.setHeader('X-Revisions', items.map(url => url.slice(url.lastIndexOf('?'))).join(','));
+    if (inline) return items;
+    res.setHeader('X-Revisions', items.join(','));
+  }
+
+  async function sendFile(res, path) {
+    await receipt(res, [path]);
+    res.end(JSON.stringify(path));
   }
 
   async function importFile(req, res) {
-    const item = await readJSON(req, res, 32 * 1024 * 1024);
-    if (res.writableEnded) return;
-    if (
-      typeof item?.name !== 'string' ||
-      invalidName(item.name) ||
-      !isDesign(item.name) ||
-      typeof item.to !== 'string' ||
-      typeof item.data !== 'string' ||
-      !item.data.trim()
-    )
+    const { name, to, data } = await readJSON(req, 32 * 1024 * 1024) ?? {};
+    if (typeof name !== 'string' || invalidName(name) || !isDesign(name) ||
+        typeof to !== 'string' || typeof data !== 'string' || !data.trim())
       return res.writeHead(400).end();
-    const ext = extname(item.name).toLowerCase().slice(1);
-    let content = item.data;
+    const ext = extname(name).slice(1).toLowerCase();
+    let content = data;
     if (mime[ext]?.startsWith('image/') && ext !== 'svg') {
       content = Buffer.from(content, 'base64');
       const valid =
@@ -302,30 +301,25 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
       (ext === 'html' && !/<[a-z][^>]*>/i.test(content))
     )
       return res.writeHead(400).end();
-    const path = await writeAsset(item.to, item.name, content);
-    await receipt(res, [path]);
-    res.end(JSON.stringify(path));
+    return sendFile(res, await writeAsset(to, name, content));
   }
 
-  async function followHistory(res, moves) {
-    await versions.move(moves).catch(() => res.setHeader('X-History-Conflict', '1'));
-  }
-  // Only update structured note headers. A concurrent edit always wins.
-  async function relink(res, moves) {
+  // Snapshots follow files into Trash. Note references keep the live project path.
+  async function relink(res, moves, updateNotes = true) {
     moves = moves.filter(([from, to]) => from !== to);
     if (!moves.length) return;
-    const notes = [...files.values()].filter(file => file.format === 'md' && !inTrash(file));
-    await followHistory(res, moves);
-    const paths = moves.map(([from, to]) => [prefix + from, prefix + to]);
+    await versions.move(moves).catch(() => res.setHeader('X-History-Conflict', '1'));
+    if (!updateNotes) return;
+    const paths = new Map(moves);
+    const links = new Map(moves.map(([from, to]) => [prefix + from, prefix + to]));
     let conflicts = 0;
     const rewritten = [];
-    for (const original of notes) {
-      if (!original.partial && !paths.some(([from]) => original.excerpt.includes(from))) continue;
+    for (const original of files.values()) {
+      if (!original.excerpt?.startsWith('Status: ') || inTrash(original)) continue;
       let file = original;
       try {
-        const moved = moves.find(([from]) => file.path === from || file.path.startsWith(from + '/'));
-        if (moved) {
-          const path = moved[1] + file.path.slice(moved[0].length);
+        const path = movedPath(original.path, paths);
+        if (path !== original.path) {
           const stat = await lstat(join(directory, path), { bigint: true });
           const previous = original.url.split('?v=')[1].split('-');
           if (!stat.isFile() || String(stat.ino) !== previous[1] || String(stat.mtimeNs) !== previous[2])
@@ -337,9 +331,9 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
           return handle.readFile('utf8');
         });
         if (!text) continue;
-        const updated = changeLinks(text, paths);
+        const updated = changeLinks(text, links);
         if (updated === text) continue;
-        await writeAsset(file.path.substring(0, file.path.lastIndexOf('/')), file.name, updated, file);
+        await writeAsset(parentPath(file.path), file.name, updated, file);
         const stat = await lstat(join(directory,file.path), { bigint:true });
         const revision = await inspect(file.path, stat, false);
         if (revision?.url) rewritten.push(revision);
@@ -352,71 +346,66 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   }
 
   async function saveNote(req, res) {
-    const note = await readJSON(req, res);
-    if (res.writableEnded) return;
+    const note = await readJSON(req);
     if (typeof note?.text !== 'string' || !note.text.trim()) return res.writeHead(400).end();
-    let path;
     if (note.path !== undefined) {
-      const file = files.get(note.path);
-      if (file?.format !== 'md' || inTrash(file) || file.url !== note.url) {
-        throw new VersionConflict();
-      }
-      const to = file.path.substring(0, file.path.lastIndexOf('/'));
-      path = await writeAsset(to, file.name, note.text, file);
-    } else {
-      if (
-        typeof note.to !== 'string' ||
-        typeof note.name !== 'string' ||
-        invalidName(note.name) ||
-        invalidName(note.name + '.note.md')
-      )
-        return res.writeHead(400).end();
-      path = await writeAsset(note.to, note.name + '.note.md', note.text);
+      const file = currentFile(note);
+      if (file.format !== 'md') throw new VersionConflict();
+      return sendFile(res, await writeAsset(parentPath(file.path), file.name, note.text, file));
     }
-    await receipt(res, [path]);
-    res.end(JSON.stringify(path));
+    if (typeof note.to !== 'string' || typeof note.name !== 'string' ||
+        invalidName(note.name) || invalidName(note.name + '.note.md')) return res.writeHead(400).end();
+    return sendFile(res, await writeAsset(note.to, note.name + '.note.md', note.text));
   }
 
-  // Reject stale or duplicate sources before moving the first file. Each move rechecks its revision.
-  async function checkedSelection(items) {
-    const moving = new Set();
+  // Validate the entire batch before touching disk. Undo restores exact names, never numbered copies.
+  async function transferFiles(req, res, action) {
+    const batch = await readJSON(req);
+    const exact = action === 'relocate', duplicate = action === 'duplicate';
+    const items = exact ? batch : batch?.items;
+    const to = batch?.to;
+    if (!Array.isArray(items) || (!exact && typeof to !== 'string')) return res.writeHead(400).end();
+    if (!exact && to && !(duplicate && to === '/') && !folderNames.has(to)) throw new VersionConflict();
+
+    const sources = new Set(), targets = new Set();
     for (const item of items) {
-      const file = files.get(item?.path);
-      if (!file || inTrash(file) || file.url !== item.url || moving.has(file) || !(await readVersion(file)))
+      const file = currentFile(item);
+      if (sources.has(file) || !(await readVersion(file))) throw new VersionConflict();
+      sources.add(file);
+      if (!exact) continue;
+      if (typeof item.to !== 'string' || targets.has(item.to)) throw new VersionConflict();
+      const name = basename(item.to), parent = parentPath(item.to);
+      if (invalidName(name) || extensionOf(file.name) !== extensionOf(name) || filePath(parent, name) !== item.to)
         throw new VersionConflict();
-      moving.add(file);
+      if (parent) await checkedFolder(parent);
+      if (await existingEntry(join(directory, item.to))) throw new VersionConflict();
+      targets.add(item.to);
     }
-    return moving;
-  }
 
-  async function transferFiles(req, res, duplicate) {
-    const batch = await readJSON(req, res);
-    if (res.writableEnded) return;
-    if (!Array.isArray(batch?.items) || typeof batch.to !== 'string') return res.writeHead(400).end();
-    const { to, items } = batch;
-    // In All assets, duplicate each item in its own folder.
-    if (to && !(duplicate && to === '/') && !folderNames.has(to)) throw new VersionConflict();
-    const moving = await checkedSelection(items);
     const moved = [];
     try {
-      for (const file of moving) {
-        const current = file.path.substring(0, file.path.lastIndexOf('/'));
+      for (const file of sources) {
+        const item = items[moved.length];
+        if (files.get(file.path) !== file) throw new VersionConflict();
         if (duplicate) {
+          const folder = to === '/' ? parentPath(file.path) : to;
           const path = await readVersion(file, handle =>
-            writeAsset(to === '/' ? current : to, file.name, handle.createReadStream({ autoClose: false }), null, file)
-          );
+            writeAsset(folder, file.name, handle.createReadStream({ autoClose: false }), null, file));
           if (!path) throw new VersionConflict();
           moved.push(path);
-        } else moved.push(current === to ? file.path : await moveAsset(file, { folder: to }));
+        } else {
+          const destination = exact ? item.to : filePath(to, file.name);
+          moved.push(file.path === destination ? file.path : await moveAsset(file, { destination, exact }));
+        }
       }
     } catch (error) {
-      if (!moved.length) throw error;
+      if (!moved.length || exact) throw error;
       // A later filesystem error must not hide earlier successful moves.
       res.statusCode = 409;
     }
     if (!duplicate) await relink(res, moved.map((path, i) => [items[i].path, path]));
-    const revisions = await receipt(res, moved, !!batch.revisions);
-    res.end(JSON.stringify(batch.revisions ? revisions : moved));
+    const revisions = await receipt(res, moved, exact || !!batch.revisions);
+    res.end(JSON.stringify(revisions ?? moved));
   }
 
   const invalidName = name =>
@@ -424,38 +413,6 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     /[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(name) ||
     /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name) ||
     Buffer.byteLength(name) > 255;
-
-  // Undo/redo moves must restore exact names. Reject the batch on any occupied destination.
-  async function relocate(req, res) {
-    const items = await readJSON(req, res);
-    if (res.writableEnded) return;
-    if (!Array.isArray(items)) return res.writeHead(400).end();
-    const targets = new Set();
-    const moving = await checkedSelection(items);
-    for (const item of items) {
-      const file = files.get(item.path);
-      if (typeof item.to !== 'string' || targets.has(item.to)) throw new VersionConflict();
-      const name = basename(item.to);
-      const parent = item.to.substring(0, item.to.lastIndexOf('/'));
-      if (
-        invalidName(name) ||
-        extensionOf(file.name) !== extensionOf(name) ||
-        item.to !== (parent ? parent + '/' : '') + name
-      )
-        throw new VersionConflict();
-      if (parent) await checkedFolder(parent);
-      if (await existingEntry(join(directory, item.to))) throw new VersionConflict();
-      targets.add(item.to);
-    }
-    for (const { path, to } of items) {
-      const file = files.get(path);
-      if (!moving.has(file)) throw new VersionConflict();
-      const folder = to.substring(0, to.lastIndexOf('/'));
-      await moveAsset({ ...file, name: basename(to) }, { folder, exact: true });
-    }
-    await relink(res, items.map(({ path, to }) => [path, to]));
-    res.end(JSON.stringify(await receipt(res, [...targets], true)));
-  }
 
   async function editFolder(req, res, create) {
     const params = new URL(req.url, 'http://' + req.headers.host).searchParams;
@@ -466,7 +423,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     }
     const parent = params.get('parent') || '';
     if (create && parent) await checkedFolder(parent);
-    const next = create ? (parent ? parent + '/' : '') + to : from.slice(0, from.lastIndexOf('/') + 1) + to;
+    const next = filePath(create ? parent : parentPath(from), to);
     const target = join(directory, next);
     if (create) {
       await mkdir(target);
@@ -559,45 +516,21 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     if (invalidName(name) || invalidName(title) || extensionOf(name) !== extensionOf(file.name)) {
       return res.writeHead(400).end();
     }
-    const source = join(directory, file.path);
-    const next = file.path.slice(0, -file.name.length) + name;
-    const target = join(directory, next);
-    const temp = join(dirname(source), '.' + randomUUID() + '.tmp');
-    try {
-      const written = await readVersion(file, async handle => {
-        const content = !['html', 'svg'].includes(file.format)
-          ? handle.createReadStream({ autoClose: false })
-          : withTitle(handle, file.format, title);
-        await writeFile(temp, content, { flag: 'wx', flush: true });
-        return true;
-      });
-      if (!written || !(await readVersion(file))) throw new VersionConflict();
-      if (
-        source === target ||
-        (source.toLowerCase() === target.toLowerCase() &&
-          (await realpath(target).catch(() => null)) === source &&
-          !(await lstat(target)).isSymbolicLink())
-      ) {
-        await rename(temp, target);
-      } else {
-        await placeFile(temp, target);
-        if (!(await readVersion(file))) throw new VersionConflict();
-        await unlink(source);
-      }
-    } finally {
-      await unlink(temp).catch(() => {});
-    }
+    const next = await readVersion(file, handle => {
+      const content = ['html', 'svg'].includes(file.format)
+        ? withTitle(handle, file.format, title)
+        : handle.createReadStream({ autoClose: false });
+      return writeAsset(parentPath(file.path), name, content, file);
+    });
+    if (!next) throw new VersionConflict();
     if (file.path !== next) await relink(res, [[file.path, next]]);
-    await receipt(res, [next]);
-    schedule('rename', file.path);
-    schedule('rename', next);
-    res.end(JSON.stringify(next));
+    return sendFile(res, next);
   }
 
   async function inspect(path, stat, retry) {
     const suffix = version(stat);
     if (files.get(path)?.url.endsWith(suffix)) return;
-    const url = fileBase + path.split('/').map(encodeURIComponent).join('/') + suffix;
+    const url = fileURL(path) + suffix;
     const name = basename(path);
     const extension = extname(name);
     const format = extension.slice(1).toLowerCase();
@@ -898,9 +831,43 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     if (!res.writableEnded && !res.destroyed) res.writeHead(409).end();
   }
 
-  const history = historyHandler(versions, {
-    files, base, readVersion, writeAsset, receipt, serveAsset, readJSON, conflict: () => new VersionConflict()
+  const versionBase = base + 'versions';
+  const describeVersion = row => ({
+    ...row, url: versionBase + '/' + row.id + '?saved', format: extname(row.path).slice(1).toLowerCase()
   });
+  async function history(req, res, path) {
+    if (req.method === 'GET' && path.startsWith(versionBase + '/')) {
+      const id = path.slice(versionBase.length + 1);
+      return serveAsset(req, res, describeVersion({ id, path: id }), path, await versions.content(id));
+    }
+    if (req.method !== 'POST' || path !== versionBase) return res.writeHead(404).end();
+    const item = await readJSON(req);
+    const file = currentFile(item);
+    if (file.format === 'md') throw new VersionConflict();
+    const { action, id } = item;
+    const name = String(item.name ?? '').trim().slice(0, 80);
+    async function snapshot(label) {
+      const bytes = await readVersion(file, async handle => {
+        if ((await handle.stat()).size <= snapshotLimit) return handle.readFile();
+      });
+      if (!bytes?.length || !(await readVersion(file))) throw new VersionConflict();
+      await versions.save(file.path, bytes, label);
+    }
+    if (action === 'save') await snapshot(name);
+    else if (action === 'rename' || action === 'delete') {
+      await versions.update(file.path, id, action === 'delete' ? null : name);
+    } else if (action === 'restore' || action === 'variant') {
+      if (!(await versions.list(file.path)).some(row => row.id === id)) throw new VersionConflict();
+      // Snapshotting can evict the oldest entry. Read it before saving the current file.
+      const bytes = await versions.content(id);
+      const restore = action === 'restore';
+      if (restore) await snapshot('Before restore');
+      const target = await writeAsset(parentPath(file.path), file.name, bytes, restore ? file : null);
+      return sendFile(res, target);
+    } else if (action !== 'list') throw new VersionConflict();
+    res.end(JSON.stringify((await versions.list(file.path)).map(describeVersion)));
+  }
+
   let writes = Promise.resolve();
   const server = createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -927,15 +894,15 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     try {
       if (release) await ready;
       if (closed || res.destroyed) return;
-      if (path.startsWith(base + 'versions')) return await history(req, res, path);
+      if (path.startsWith(versionBase)) return await history(req, res, path);
       if (path.startsWith(fileBase) && ['GET', 'PATCH', 'DELETE', 'POST'].includes(req.method)) {
-        const file = files.get(decodeURIComponent(path.slice(fileBase.length)));
-        if (req.method === 'GET') return await serveAsset(req, res, file, path);
+        const name = decodeURIComponent(path.slice(fileBase.length));
+        if (req.method === 'GET') return await serveAsset(req, res, files.get(name), path);
         // Only a restore may modify an asset already in Trash.
-        if (!file || file.url !== req.url || inTrash(file) !== (req.method === 'POST')) throw new VersionConflict();
+        const file = currentFile({ path: name, url: req.url }, req.method === 'POST');
         if (req.method === 'PATCH') return await renameAsset(req, res, file);
         const placed = await moveAsset(file);
-        await followHistory(res, [[file.path, placed]]);
+        await relink(res, [[file.path, placed]], false);
         res.setHeader('X-Path', encodeURIComponent(placed));
         await receipt(res, [placed]);
         return res.writeHead(204).end();
@@ -944,11 +911,11 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
         switch (path) {
           case base + 'folders': return await editFolder(req, res, true);
           case base + 'rename': return await editFolder(req, res, false);
-          case base + 'relocate': return await relocate(req, res);
           case base + 'import': return await importFile(req, res);
           case base + 'notes': return await saveNote(req, res);
-          case base + 'move': return await transferFiles(req, res, false);
-          case base + 'duplicate': return await transferFiles(req, res, true);
+          case base + 'move':
+          case base + 'relocate':
+          case base + 'duplicate': return await transferFiles(req, res, path.slice(base.length));
         }
       }
       if (path === base + 'trash-folder' && ['DELETE', 'POST'].includes(req.method)) return await moveFolder(req, res);
@@ -986,7 +953,8 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
       if (res.headersSent) return res.destroy();
       if (error instanceof VersionConflict || error.code === 'ENOENT' || error.code === 'EEXIST')
         return res.writeHead(409).end();
-      if (error instanceof URIError) return res.writeHead(400).end();
+      if (error instanceof BodyTooLarge) return res.writeHead(413).end();
+      if (error instanceof URIError || error instanceof SyntaxError) return res.writeHead(400).end();
       console.error(error);
       return res.writeHead(500).end();
     } finally {

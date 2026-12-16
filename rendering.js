@@ -1,3 +1,17 @@
+export function artSize(tile) {
+  const child = tile.art.firstElementChild;
+  if (child?.contentWindow) return [child.clientWidth, child.clientHeight];
+  if (tile.art.clientWidth && (child?.localName === 'img' || child?.comparisonStill)) return [tile.art.clientWidth, tile.art.clientHeight];
+  return [Math.round(tile.w / tile.scale), Math.round(tile.h / tile.scale)];
+}
+
+export async function sourceText(asset, signal) {
+  if (asset.excerpt !== undefined && !asset.partial) return asset.excerpt;
+  const response = await fetch(asset.url, { signal });
+  if (!response.ok) throw Error('Preview unavailable');
+  return response.text();
+}
+
 // A preview is keyed by the immutable asset object. Keep decoded surfaces bounded.
 function previewCache() {
   const images = new Map();
@@ -36,7 +50,7 @@ function projectedSize(tile, zoom) {
 }
 
 // Bound both running documents and the work needed to produce missing stills.
-export function adaptiveRenderer(state, render, release, showMedia) {
+export function adaptiveRenderer(state, render, release, showImage) {
   const onscreen = new Set();
   const stills = previewCache();
   const active = new Set();
@@ -159,7 +173,7 @@ export function adaptiveRenderer(state, render, release, showMedia) {
     const asset = tile.asset;
     const current = art.firstElementChild;
     const tiny = tile !== selected && tile !== target && !tile.reveal && projectedSize(tile, zoom) < 16;
-    if (!tiny && asset.format === 'svg' && !asset.dynamic) return showMedia(tile, false);
+    if (!tiny && asset.format === 'svg' && !asset.dynamic) return showImage(tile);
     const width = Math.round(tile.w / tile.scale), height = Math.round(tile.h / tile.scale);
     const key = [width, height, tile.scale, tile.reading?.x || 0, tile.reading?.y || 0].join('/');
     const cached = current?.asset === asset && current.key === key ? current : stills.get(asset);
@@ -208,7 +222,7 @@ export function adaptiveRenderer(state, render, release, showMedia) {
         if (!valid()) return;
         art.failed = key;
         if (cached?.key === key && cached.width) art.replaceChildren(cached);
-        else if (asset.format === 'svg' && !stopped) showMedia(tile, false);
+        else if (asset.format === 'svg' && !stopped) showImage(tile);
         else art.replaceChildren();
       } finally {
         if (art.abort === controller) art.abort = null;

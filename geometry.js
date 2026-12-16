@@ -1,6 +1,7 @@
 // Canvas units include the caption. A rigid translation keeps multi-selection spacing intact.
-export const caption = 25,
-  clearance = 16;
+export const caption = 25;
+export const clearance = 16;
+export const gap = 32;
 export const bottom = a => a.y + a.h + caption;
 export function bounds(items) {
   let x = Infinity, y = Infinity, right = -Infinity, lower = -Infinity;
@@ -24,24 +25,23 @@ export function overlaps(a, b, x = 0, y = 0) {
 export function settle(items, obstacles, dx = 0, dy = 0, lock = '', index) {
   if (!items.length || !obstacles.length) return { dx, dy };
   if (!index && obstacles.length > 100 && items.length > 1) index = spatialIndex(obstacles);
-  const seen = new Set(),
-    queue = [];
-  const add = (x, y) => {
+  let seen;
+  const queue = [];
+  function add(x, y) {
+    seen ??= new Set([dx + ',' + dy]);
     const id = x + ',' + y;
     if (seen.has(id)) return;
     seen.add(id);
     const d = (x - dx) ** 2 + (y - dy) ** 2;
     let i = queue.length;
     while (i && queue[i - 1].d < d) i--;
-    queue.splice(i, 0, { dx: x, dy: y, d });
-  };
-  add(dx, dy);
-  for (let attempt = 0; queue.length && attempt < 128; attempt++) {
-    const { dx: x, dy: y } = queue.pop();
-    let blocked = false;
-    outer: for (const a of items) {
-      const candidates = index ? index.near({ x: a.x + x, y: a.y + y, w: a.w, h: a.h }) : obstacles;
-      for (const b of candidates) {
+    queue.splice(i, 0, { x, y, d });
+  }
+  let x = dx, y = dy;
+  search: for (let attempt = 0; attempt < 128; attempt++) {
+    for (const a of items) {
+      const nearby = index ? index.near({ x: a.x + x, y: a.y + y, w: a.w, h: a.h }) : obstacles;
+      for (const b of nearby) {
         if (!overlaps(a, b, x, y)) continue;
         if (lock !== 'x') {
           add(b.x - a.x - a.w - clearance, y);
@@ -51,34 +51,40 @@ export function settle(items, obstacles, dx = 0, dy = 0, lock = '', index) {
           add(x, b.y - bottom(a) - clearance);
           add(x, bottom(b) + clearance - a.y);
         }
-        blocked = true;
-        break outer;
+        if (!queue.length) break search;
+        ({ x, y } = queue.pop());
+        continue search;
       }
     }
-    if (!blocked) return { dx: x, dy: y };
+    return { dx: x, dy: y };
   }
-  const a = bounds(items),
-    b = bounds(obstacles);
+  const a = bounds(items), b = bounds(obstacles);
   return lock === 'y' ? { dx: b.x + b.w + clearance - a.x, dy } : { dx, dy: bottom(b) + clearance - a.y };
 }
 
+// Each accepted rectangle becomes an obstacle for the next one.
+export function placement(obstacles, count) {
+  const index = count + obstacles.length > 100 && count > 1 ? spatialIndex(obstacles) : null;
+  return ({ x, y, w, h }, lock) => {
+    const rect = { x, y, w, h };
+    const { dx, dy } = settle([rect], obstacles, 0, 0, lock, index);
+    rect.x += dx;
+    rect.y += dy;
+    obstacles.push(rect);
+    index?.add(rect);
+    return [rect.x, rect.y];
+  };
+}
+
 export function snap(box, others, tolerance, resize = '') {
-  const guides = [];
-  const delta = { x: 0, y: 0 };
+  const delta = { x: 0, y: 0, guides: [] };
   for (const axis of ['x', 'y']) {
     if (resize && !resize.includes(axis)) continue;
-    const horizontal = axis === 'x',
-      length = horizontal ? 'w' : 'h',
-      extra = horizontal ? 0 : caption;
-    const start = box[axis],
-      size = box[length] + extra,
-      end = start + size;
-    const cross = horizontal ? 'y' : 'x',
-      span = horizontal ? 'h' : 'w';
-    let best = tolerance,
-      line,
-      prev,
-      next;
+    const horizontal = axis === 'x', length = horizontal ? 'w' : 'h';
+    const cross = horizontal ? 'y' : 'x', span = horizontal ? 'h' : 'w';
+    const extra = horizontal ? 0 : caption;
+    const start = box[axis], size = box[length] + extra, end = start + size;
+    let best = tolerance, line, prev, next;
     const offer = (distance, at, other, label = '') => {
       if (Math.abs(distance) >= best) return;
       best = Math.abs(distance);
@@ -88,9 +94,7 @@ export function snap(box, others, tolerance, resize = '') {
       line = { axis, at, from, to, label };
     };
     for (const other of others) {
-      const a = other[axis],
-        n = other[length] + extra,
-        b = a + n;
+      const a = other[axis], n = other[length] + extra, b = a + n;
       if (resize) offer(n - size, start + n, other, Math.round(other[length]) + ' px');
       for (const at of [a, a + n / 2, b]) {
         offer(at - end, at, other);
@@ -108,38 +112,35 @@ export function snap(box, others, tolerance, resize = '') {
       if (space >= clearance)
         offer(prev.b + space - start, prev.b + space, prev.other, '↔ ' + Math.round(space) + ' px');
     }
-    if (prev && !resize) offer(prev.b + 32 - start, prev.b + 32, prev.other, '32 px');
-    if (next) offer(next.a - 32 - end, next.a - 32, next.other, '32 px');
-    if (line) guides.push(line);
+    if (prev && !resize) offer(prev.b + gap - start, prev.b + gap, prev.other, gap + ' px');
+    if (next) offer(next.a - gap - end, next.a - gap, next.other, gap + ' px');
+    if (line) delta.guides.push(line);
   }
-  return { ...delta, guides };
+  return delta;
 }
 
 // Pack variable-width designs onto the lowest available shelf.
-export function pack(items, available, gap = 32) {
-  const skyline = [{ x: 0, end: Math.max(available, ...items.map(t => t.w)) + gap, y: 0 }];
+export function pack(items, available, spacing = gap) {
+  for (const item of items) available = Math.max(available, item.w);
+  // A step ends where the next one starts. Keep only its left edge and height.
+  const skyline = [{ x: 0, y: 0 }];
   return items.map(({ w, h }) => {
-    let left = 0,
-      top = Infinity;
+    let first = 0, last = 0, top = Infinity;
     for (let i = 0; i < skyline.length; i++) {
-      const { x } = skyline[i],
-        end = x + w + gap;
-      if (end > skyline.at(-1).end) break;
-      let y = skyline[i].y;
-      for (let j = i + 1; j < skyline.length && skyline[j].x < end; j++) y = Math.max(y, skyline[j].y);
-      if (y < top) {
-        top = y;
-        left = x;
-      }
+      const { x } = skyline[i];
+      if (x + w > available) break;
+      let j = i, y = skyline[i].y;
+      while (skyline[j + 1]?.x < x + w + spacing) y = Math.max(y, skyline[++j].y);
+      if (y >= top) continue;
+      first = i;
+      last = j;
+      top = y;
     }
-    const end = left + w + gap;
-    const i = skyline.findIndex(s => s.x === left);
-    let j = i;
-    while (skyline[j].end < end) j++;
-    const tail = skyline[j];
-    skyline.splice(i, j - i + 1, { x: left, end, y: top + h + caption + gap });
-    if (tail.end > end) skyline.splice(i + 1, 0, { ...tail, x: end });
-    return [left, top];
+    const x = skyline[first].x, end = x + w + spacing;
+    const tail = skyline[last].y;
+    skyline.splice(first, last - first + 1, { x, y: top + h + caption + spacing });
+    if (end < (skyline[first + 1]?.x ?? available + spacing)) skyline.splice(first + 1, 0, { x: end, y: tail });
+    return [x, top];
   });
 }
 

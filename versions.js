@@ -3,8 +3,11 @@ import { mkdir, readFile, writeFile, rename, unlink, readdir, realpath, lstat } 
 import { createHash, randomUUID } from 'node:crypto';
 import { join, extname } from 'node:path';
 import { homedir } from 'node:os';
+import { movedPath } from './annotations.js';
 
+export class VersionConflict extends Error {}
 const MiB = 1024 ** 2;
+export const snapshotLimit = 8 * MiB;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const valid = /^[a-f\d]{64}\.(html|svg|png|jpe?g|webp|md)$/;
 const size = rows => [...new Map(rows.map(r => [r.id, r.size])).values()].reduce((a, b) => a + b, 0);
@@ -21,7 +24,7 @@ export function versionStore(project, root = join(homedir(), '.open-canvas', 've
     const data = JSON.parse(await read(path));
     if (!Array.isArray(data) || data.some(r => !valid.test(r?.id) || typeof r.path !== 'string' ||
         typeof r.name !== 'string' || !Number.isFinite(r.time) || !Number.isSafeInteger(r.size) ||
-        r.size < 1 || r.size > 8 * MiB)) throw Error('Invalid history');
+        r.size < 1 || r.size > snapshotLimit)) throw Error('Invalid history');
     return data;
   }
   async function rows() {
@@ -50,13 +53,13 @@ export function versionStore(project, root = join(homedir(), '.open-canvas', 've
     for (const { id } of previous) if (!keep.has(id)) await unlink(join(folder, id)).catch(() => {});
   }
   async function content(id) {
-    if (!valid.test(id)) throw Error('Invalid version');
+    if (!valid.test(id)) throw new VersionConflict('Invalid version');
     const bytes = await read(join(folder, id));
     if (!id.startsWith(digest(bytes))) throw Error('Corrupt version');
     return bytes;
   }
   async function save(path, bytes, name = '') {
-    if (!bytes?.length || bytes.length > 8 * MiB) throw Error('Snapshot size limit');
+    if (!bytes?.length || bytes.length > snapshotLimit) throw Error('Snapshot size limit');
     await mkdir(folder, { recursive: true, mode: 0o700 });
     if (await realpath(folder) !== folder) throw Error('Invalid version directory');
     const id = digest(bytes) + extname(path).toLowerCase();
@@ -110,20 +113,20 @@ export function versionStore(project, root = join(homedir(), '.open-canvas', 've
     async update(path, id, name) {
       const previous = await rows();
       const row = previous.find(r => r.path === path && r.id === id);
-      if (!row) throw Error('Version unavailable');
+      if (!row) throw new VersionConflict('Version unavailable');
       if (row.name === name) return;
       const next = name === null ? previous.filter(r => r !== row) :
         previous.map(r => r === row ? { ...r, name } : r);
       await commit(next, previous);
     },
-    async move(moves) {
+    async move(paths) {
+      const moves = new Map(paths);
       const previous = await rows();
       let changed = false;
       for (const row of previous) {
-        const pair = moves.find(([from]) => row.path === from || row.path.startsWith(from + '/'));
-        if (!pair) continue;
-        changed = true;
-        row.path = pair[1] + row.path.slice(pair[0].length);
+        const path = movedPath(row.path, moves);
+        if (path !== row.path) changed = true;
+        row.path = path;
       }
       if (changed) {
         const unique = new Map();
@@ -134,53 +137,5 @@ export function versionStore(project, root = join(homedir(), '.open-canvas', 've
         await commit([...unique.values()], previous);
       }
     }
-  };
-}
-
-export function historyHandler(store, { files, base, readVersion, writeAsset, receipt, serveAsset, readJSON, conflict }) {
-  const route = base + 'versions';
-  const describe = row => ({
-    ...row, url: route + '/' + row.id + '?saved', format: extname(row.path).slice(1).toLowerCase()
-  });
-  return async (req, res, path) => {
-    if (req.method === 'GET' && path.startsWith(route + '/')) {
-      const id = path.slice(route.length + 1);
-      if (!valid.test(id)) throw conflict();
-      const file = describe({ id, path: id });
-      return serveAsset(req, res, file, path, await store.content(id));
-    }
-    if (req.method !== 'POST' || path !== route) return res.writeHead(404).end();
-    const item = await readJSON(req, res);
-    if (res.writableEnded) return;
-    const file = files.get(item?.path);
-    if (!file || file.url !== item.url || file.path.startsWith('.trash/') || file.format === 'md') throw conflict();
-    const { action, id } = item;
-    const name = String(item.name ?? '').trim().slice(0, 80);
-    const directory = file.path.slice(0, -file.name.length).replace(/\/$/, '');
-    const snapshot = async label => {
-      const bytes = await readVersion(file, async handle => {
-        if ((await handle.stat()).size > 8 * MiB) return;
-        return handle.readFile();
-      });
-      if (!bytes?.length || !(await readVersion(file))) throw conflict();
-      await store.save(file.path, bytes, label);
-    };
-    // The server serializes all workspace writes, including version requests.
-    if (action === 'save') await snapshot(name);
-    else if (action !== 'list') {
-      const saved = (await store.list(file.path)).find(r => r.id === id);
-      if (!saved) throw conflict();
-      if (action === 'rename' || action === 'delete') {
-        await store.update(file.path, id, action === 'delete' ? null : name);
-      } else if (action === 'restore' || action === 'variant') {
-        const bytes = await store.content(id);
-        const replace = action === 'restore';
-        if (replace) await snapshot('Before restore');
-        const target = await writeAsset(directory, file.name, bytes, replace ? file : null);
-        await receipt(res, [target]);
-        return res.end(JSON.stringify(target));
-      } else throw conflict();
-    }
-    res.end(JSON.stringify((await store.list(file.path)).map(describe)));
   };
 }

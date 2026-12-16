@@ -1,4 +1,5 @@
-import { button, dialog, element, options } from './workspace.js';
+import { composite, download, write as writeClipboard } from './clipboard.js';
+import { button, controls, dialog, element, options, copyReference as copy, notify } from './workspace.js';
 import { instructions } from './annotations.js';
 
 export const exampleBrief = 'Design a Lima weather card with a day/night toggle.';
@@ -20,29 +21,29 @@ export function distinct(links) {
 }
 const ambiguous = link => link.target?.includes(':nth-');
 export function contextText(links, detailed = false, heading = 'In') {
-  const groups = new Map();
-  for (const link of distinct(links)) {
-    const { file, version, target, text, bounds, viewport, region, style } = link;
-    const key = JSON.stringify([file, version]);
-    if (!groups.has(key)) {
-      const lines = [heading + ' ' + JSON.stringify(file)];
-      if (version) lines.push('Local snapshot ' + version + ' · use Variant for project access');
-      groups.set(key, { lines });
+  const groups = Map.groupBy(distinct(links), link => JSON.stringify([link.file, link.version]));
+  const sections = [];
+  for (const group of groups.values()) {
+    const { file, version } = group[0];
+    const lines = [heading + ' ' + JSON.stringify(file)];
+    if (version) lines.push('Local snapshot ' + version + ' · use Variant for project access');
+    let lastViewport;
+    for (const link of group) {
+      const { target, text, bounds, viewport, region, style } = link;
+      if (link.missing) lines.push('[Verify reference]');
+      if (target) lines.push('Target: ' + target);
+      if (region) lines.push('Region: ' + region);
+      if (text && (detailed || !target || ambiguous(link))) lines.push('Text: ' + JSON.stringify(text.trim().replace(/\s+/g,' ').slice(0, 80)));
+      if (viewport && (detailed || region) && lastViewport !== viewport) {
+        lines.push('Viewport: ' + viewport);
+        lastViewport = viewport;
+      }
+      if (detailed && bounds && !region) lines.push('Bounds: ' + bounds);
+      if (style) lines.push(style.startsWith('Use its ') ? style : 'Style:\n' + style);
     }
-    const group = groups.get(key);
-    const { lines } = group;
-    if (link.missing) lines.push('[Verify reference]');
-    if (target) lines.push('Target: ' + target);
-    if (region) lines.push('Region: ' + region);
-    if (text && (detailed || !target || ambiguous(link))) lines.push('Text: ' + JSON.stringify(text.trim().replace(/\s+/g,' ').slice(0, 80)));
-    if (viewport && (detailed || region) && group.viewport !== viewport) {
-      lines.push('Viewport: ' + viewport);
-      group.viewport = viewport;
-    }
-    if (detailed && bounds && !region) lines.push('Bounds: ' + bounds);
-    if (style) lines.push(style.startsWith('Use its ') ? style : 'Style:\n' + style);
+    sections.push(lines.join('\n'));
   }
-  return [...groups.values()].map(({ lines }) => lines.join('\n')).join('\n\n');
+  return sections.join('\n\n');
 }
 
 // Update generated lines only. Free edits, including a fully rewritten prompt, win conflicts.
@@ -77,39 +78,32 @@ export function reconcile(previous, edited, next) {
 }
 
 const drafts = new Map();
-export function bindDraft(box, text, key, generate) {
+function bindDraft(box, text, key, generate) {
   let base;
   function save() {
     drafts.delete(key);
     if (text.value !== base) drafts.set(key, { base, text: text.value });
     if (drafts.size > 12) drafts.delete(drafts.keys().next().value);
   }
-  function restore() {
-    const previous = drafts.get(key);
+  function refresh(reset, nextKey = key) {
+    const change = nextKey !== key;
+    if (change) save();
+    key = nextKey;
+    const previous = change || base === undefined ? drafts.get(key) : { base, text: text.value };
     base = generate();
-    text.value = previous ? reconcile(previous.base, previous.text, base) : base;
-  }
-  restore();
-  box.addEventListener('close', save);
-  return (reset, nextKey = key) => {
-    if (nextKey !== key) {
-      save();
-      key = nextKey;
-      return restore();
-    }
-    const next = generate();
-    const value = reset ? next : reconcile(base, text.value, next);
+    const value = reset || !previous ? base : reconcile(previous.base, previous.text, base);
     if (text.value !== value) text.value = value;
-    base = next;
-  };
+  }
+  refresh();
+  box.addEventListener('close', save);
+  return refresh;
 }
 
-function editor(box, key, generate, copy, links, selectedText = () => false) {
+function editor(box, key, generate, links, selectedText = () => false) {
   const text = element('textarea');
   text.ariaLabel = 'Edit prompt';
   const stats = element('small');
   const warnings = element('small', '', 'caution');
-  const footer = element('div', null, 'row');
   const value = () => selectedText() ? text.value.slice(text.selectionStart, text.selectionEnd) : text.value;
   const refresh = bindDraft(box, text, key, generate);
   const send = button('Copy', async () => {
@@ -136,11 +130,21 @@ function editor(box, key, generate, copy, links, selectedText = () => false) {
   text.oninput = count;
   text.onchange = event => event.stopPropagation();
   text.onselect = () => { if (selectedText()) count(); };
-  footer.append(stats, button('Reset', () => { refresh(true); count(); }), send);
-  box.append(text, warnings, footer);
+  const reset = button('Reset', () => { refresh(true); count(); });
+  box.append(text, warnings, controls(stats, reset, send));
   describe();
   return nextKey => { refresh(false, nextKey); describe(); };
 }
+
+function checkbox(container, name) {
+  const label = element('label');
+  const input = element('input');
+  input.type = 'checkbox';
+  label.append(input, name);
+  container.append(label);
+  return input;
+}
+const linkLabel = link => [link.file, link.target || link.region].filter(Boolean).join(' · ');
 
 function additional(box, links, saved) {
   const current = new Set(links.map(identity));
@@ -148,14 +152,7 @@ function additional(box, links, saved) {
   if (!extra.length) return () => [];
   const list = element('details');
   list.append(element('summary', 'Additional references · ' + extra.length));
-  const checks = extra.map(link => {
-    const label = element('label');
-    const check = element('input');
-    check.type = 'checkbox';
-    label.append(check, [link.file,link.target || link.region].filter(Boolean).join(' · '));
-    list.append(label);
-    return check;
-  });
+  const checks = extra.map(link => checkbox(list, linkLabel(link)));
   box.append(list);
   return () => extra.filter((_,i) => checks[i].checked);
 }
@@ -173,35 +170,30 @@ export function promptText(links, notes, detailed = false, reply = 0) {
   return [context && context + '\n\nTask: ', instructions(notes, detailed, reply)].filter(Boolean).join('\n\n');
 }
 
-export function previewPrompt(chosen, notes, saved, copy) {
+export function previewPrompt(chosen, notes, saved) {
   const links = [...chosen, ...noteLinks(notes)];
   const box = dialog('Edit prompt');
-  const controls = element('div', null, 'row');
   const mode = options('Context', ['Compact','Detailed']);
   const conversation = options('Comments', ['Main instruction','Latest reply','Full conversation','Selected text']);
-  controls.append(mode);
-  if (notes.length) controls.append(conversation);
-  box.append(controls);
+  box.append(notes.length ? controls(mode, conversation) : controls(mode));
   const extra = additional(box, links, saved);
   const generate = () => {
     const detailed = mode.selectedIndex === 1;
     const prompt = promptText(chosen, notes, detailed, Math.min(2, conversation.selectedIndex));
     return [contextText(extra(), detailed, 'Reference:'), prompt].filter(Boolean).join('\n\n');
   };
-  const update = editor(box, draftKey('edit', links, notes.map(n => n.path)), generate, copy,
+  const update = editor(box, draftKey('edit', links, notes.map(n => n.path)), generate,
     () => [...links,...extra()], () => conversation.selectedIndex === 3);
   box.onchange = () => update();
 }
 
-export function variationPrompt(links, saved, paths, destination, copy) {
+export function variationPrompt(links, saved, paths, destination) {
   const box = dialog('Create variation');
-  const row = element('div', null, 'row');
   const folder = options('Save in', paths);
   folder.value = paths.includes(destination) ? destination : paths[0];
   const count = element('input');
   Object.assign(count, { type: 'number', min: 1, value: '1', ariaLabel: 'Variations' });
-  row.append('Variants', count, 'Save in', folder);
-  box.append(row);
+  box.append(controls('Variants', count, 'Save in', folder));
   const extra = additional(box, links, saved);
   function generate() {
     const n = Math.max(1, Math.floor(count.valueAsNumber || 1));
@@ -209,49 +201,41 @@ export function variationPrompt(links, saved, paths, destination, copy) {
     return [contextText(links, false, 'Reference:'), contextText(extra(), false, 'Additional reference:'),
       request + ' in ' + JSON.stringify(folder.value) + '. Preserve the originals.', 'Task: '].filter(Boolean).join('\n\n');
   }
-  const update = editor(box, draftKey('variation', links), generate, copy, () => [...links,...extra()]);
+  const update = editor(box, draftKey('variation', links), generate, () => [...links,...extra()]);
   box.onchange = count.oninput = () => update();
 }
 
-export function referenceBuilder(links, copy, selection = []) {
+export function referenceBuilder(links, selection = []) {
   const box = dialog('Copy as reference');
-  const rows = distinct(links).map(link => {
-    const row = element('fieldset');
-    row.append(element('legend', [link.file, link.target || link.region].filter(Boolean).join(' · ')));
-    const checks = ['Layout','Colors','Typography','Spacing','Animation','Interaction','Component',
-      'Illustration','General style','Responsive behavior'].map(name => {
-      const label = element('label');
-      const input = element('input');
-      input.type = 'checkbox';
-      input.value = name.toLowerCase();
-      label.append(input, name);
-      row.append(label);
-      return input;
+  const rows = box.getElementsByTagName('fieldset');
+  const targets = () => Array.from(rows, row => row.link);
+  function generate() {
+    const chosen = Array.from(rows, row => {
+      const parts = Array.from(row.querySelectorAll(':checked'), input => input.value);
+      const use = 'Use its ' + (parts.join(', ') || 'general style') + '.';
+      return { ...row.link, style: [row.link.style, use].filter(Boolean).join('\n') };
     });
-    const remove = button('Remove', () => {
-      if (active().length === 1) return box.close();
+    return contextText(chosen, false, 'Reference:') + '\n\nTask: ';
+  }
+  for (const link of distinct(links)) {
+    const row = element('fieldset');
+    row.link = link;
+    row.append(element('legend', linkLabel(link)));
+    for (const name of ['Layout','Colors','Typography','Spacing','Animation','Interaction','Component',
+      'Illustration','General style','Responsive behavior']) checkbox(row, name).value = name.toLowerCase();
+    row.append(button('Remove', () => {
+      if (rows.length === 1) return box.close();
       row.remove();
       update(key());
-    });
-    row.append(remove);
+    }));
     box.append(row);
-    return { link, row, checks };
-  });
-  const active = () => rows.filter(r => r.row.parentElement === box);
-  function generate() {
-    const targets = active().map(({ link, checks }) => {
-      const parts = checks.filter(c => c.checked).map(c => c.value);
-      return { ...link, style: [link.style, 'Use its ' + (parts.join(', ') || 'general style') + '.'].filter(Boolean).join('\n') };
-    });
-    return contextText(targets, false, 'Reference:') + '\n\nTask: ';
   }
-  const targets = () => active().map(r => r.link);
   const key = () => draftKey('reference', targets(), selection);
-  const update = editor(box, key(), generate, copy, targets);
+  const update = editor(box, key(), generate, targets);
   box.onchange = () => update();
 }
 
-export function designProperties(values, link, copy, add) {
+export function designProperties(values, link, add) {
   const box = dialog('Design properties');
   const css = [], vars = [], source = [], selected = new Set();
   box.append(element('small', link.file + ' · ' + link.target),
@@ -282,13 +266,58 @@ export function designProperties(values, link, copy, add) {
     ...link,
     style: selected.size ? style() : css.filter(line => /^(background-color|color|font-size|font-weight|border-radius|fill|stroke):/.test(line)).join('\n')
   });
-  const footer = element('div', null, 'row');
-  footer.append(button('Copy CSS', () => copy(style(), 'CSS copied')),
+  const footer = controls(button('Copy CSS', () => copy(style(), 'CSS copied')),
     button('Variables', () => copy(vars.join('\n'), 'Variables copied')),
     button('Relevant CSS', () => copy(source.length ? source.join('\n') : style(), 'Styles copied')),
-    button('Use as reference', () => referenceBuilder([styled()], copy, ['properties'])),
+    button('Use as reference', () => referenceBuilder([styled()], ['properties'])),
     button('Add to references', () => add([styled()])),
     button('Style to AI', () => copy(contextText([styled()], false, 'Reference:') + '\n\nTask: ', 'Style copied'), true));
   footer.children[1].hidden = !vars.length;
   box.append(footer);
+}
+
+export function visualDialog(tiles, rects, links) {
+  const box = dialog('Copy visual reference');
+  const status = element('small', 'Preparing PNG…');
+  const text = element('textarea');
+  text.ariaLabel = 'Visual reference context';
+  bindDraft(box, text, draftKey('visual', links), () => contextText(links, true, 'Reference:') + '\n\nTask: ');
+  text.className = 'visual-context';
+  const image = element('img');
+  image.alt = 'Visual reference';
+  image.hidden = true;
+  let url, blob;
+  const controller = new AbortController();
+  const originals = tiles.map(t => t.asset);
+  const current = () => tiles.every((t,i) => t.isConnected && t.asset === originals[i]);
+  const write = async combined => {
+    if (!current()) { status.textContent = 'Design changed. Reopen this reference.'; return; }
+    try {
+      await writeClipboard(combined ? text.value : undefined, blob);
+      box.close();
+      notify('Visual reference copied');
+    } catch { status.textContent = 'Clipboard unavailable. Save PNG or copy text separately.'; }
+  };
+  const both = button('Image + text', () => write(true), true);
+  const png = button('Image only', () => write(false));
+  const save = button('Save PNG', () => download(blob, 'Reference.png'));
+  both.disabled = png.disabled = save.disabled = true;
+  const textOnly = button('Text only', async () => {
+    if (!current()) return status.textContent = 'Design changed. Reopen this reference.';
+    if (await copy(text.value, 'Context copied')) status.textContent = 'Context copied';
+  });
+  box.append(image, status, text, controls(both, png, textOnly, save));
+  box.addEventListener('close', () => {
+    controller.abort();
+    if (url) URL.revokeObjectURL(url);
+  });
+  composite(tiles,rects,controller.signal).then(result => {
+    if (!box.open) return;
+    if (!result || !current()) throw Error();
+    blob = result;
+    image.src = url = URL.createObjectURL(blob);
+    image.hidden = false;
+    status.textContent = 'Some apps paste only one format. Use the separate buttons if needed.';
+    both.disabled = png.disabled = save.disabled = false;
+  }).catch(() => { status.textContent = 'Capture unavailable. Try Focus or a smaller region.'; });
 }

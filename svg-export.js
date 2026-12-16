@@ -1,4 +1,6 @@
-import { frameEvent, requestFrame } from './rendering.js';
+import { download, write as writeClipboard } from './clipboard.js';
+import { notify } from './workspace.js';
+import { frameEvent, requestFrame, sourceText } from './rendering.js';
 
 const round = n => Math.round(n * 1000) / 1000;
 const px = value => parseFloat(value) || 0;
@@ -320,9 +322,7 @@ async function executed(asset, width, height, limit, signal, reading) {
 
 export async function thumbnail(asset, width, height, limit, signal, reading) {
   if (!asset.heavy && !asset.dynamic && !asset.responsive && !reading?.y && !reading?.x && asset.format === 'html') {
-    const response = await fetch(asset.url, { signal });
-    if (!response.ok) throw Error('Preview unavailable');
-    const source = await response.text();
+    const source = await sourceText(asset, signal);
     signal.throwIfAborted();
     if (source.length < 2e6 && !/<(?:canvas|script)\b|\bon\w+\s*=|@(?:keyframes|media)|\banimation\s*:/i.test(source)) {
       try {
@@ -347,12 +347,7 @@ export async function renderCanvas(tile, source, signal) {
   }
   if (asset.format === 'html' || asset.dynamic)
     return executed(asset, Math.round(tile.w / tile.scale), Math.round(tile.h / tile.scale), 4096, signal, reading);
-  if (source == null) {
-    const response = await fetch(asset.url, { signal });
-    if (!response.ok) throw Error('Preview unavailable');
-    source = await response.text();
-  }
-  return raster(source, 4096);
+  return raster(source ?? await sourceText(asset, signal), 4096);
 }
 
 function serialize(svg, asset) {
@@ -365,7 +360,7 @@ function serialize(svg, asset) {
 }
 
 // The default action returns the full vector directly. Preview is optional.
-export async function vector(tile, source, svgExport, download, notify) {
+export async function vector(tile, source, svgExport) {
   const { asset, art } = tile;
   const width = art.clientWidth;
   const height = art.clientHeight;
@@ -405,7 +400,7 @@ export async function vector(tile, source, svgExport, download, notify) {
     $('#save-svg').onclick = () => download(url, name + (layers || full || standalone ? '' : '-vector-' + (+options.value + 1)) + '.svg');
     $('#copy-svg').onclick = async () => {
       try {
-        await navigator.clipboard.writeText(code);
+        await writeClipboard(code);
         svgExport.close();
         notify('SVG copied');
       } catch { hint.textContent = 'Could not copy to the clipboard.'; }

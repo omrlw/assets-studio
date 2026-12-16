@@ -689,9 +689,16 @@ main:not(.expanded) .art iframe { padding:0; width:calc(100% / var(--visual)); h
 main:is([data-tool=select],[data-tool=note]) .tile .art { touch-action:none; }
 main:is([data-tool=select],[data-tool=note]) .art iframe { pointer-events:none; }
 main:is([data-tool=select],[data-tool=note]) .tile [data-resize] { display:none!important; }
-.comparing #gallery { box-shadow:none; }
+.comparing #gallery {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 31px 28px;
+  box-shadow: none;
+}
+.overlay .variant { grid-area: 1 / 1; }
 .comparing .tile:not(.variant) { display:none; }
-.comparing .tile.variant:has(.caption) { display:block; position:absolute; overflow:visible; }
+.comparing .tile.variant:has(.caption) { display:block; overflow:visible; }
 .comparing .variant .caption { display:flex; cursor:pointer; font-size:max(12px,calc(12px * var(--grip-scale))); }
 .comparing .variant .art { height:calc(100% - 25px); overflow:clip; }
 .comparing .variant .art iframe { width:var(--individual); transform:scale(var(--factor)); transform-origin:top left; height:calc(100% / var(--factor)); }

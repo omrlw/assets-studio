@@ -1,9 +1,37 @@
 import { bounds } from './geometry.js';
-import { requestFrame } from './rendering.js';
-import { bindDraft, draftKey } from './context.js';
-import { button, dialog, element } from './workspace.js';
+import { artSize, requestFrame } from './rendering.js';
 
-export async function sourceDigest(text) {
+const canvasType = 'application/x-open-canvas';
+const paths = (items, library) => items.map(item => library + item.path).join('\n');
+let copied, clipboardChannel;
+
+export function snapshot(items, library, data, token = crypto.randomUUID()) {
+  copied = { items, token };
+  data?.setData(canvasType, token);
+  data?.setData('text/plain', paths(items, library));
+}
+
+// Keep only a digest for large source files. Start writing while the user gesture is active.
+export async function write(text, image, local) {
+  let pending;
+  if (image) {
+    const payload = { 'image/png': image };
+    if (text !== undefined) payload['text/plain'] = new Blob([text], { type: 'text/plain' });
+    pending = navigator.clipboard.write([new ClipboardItem(payload)]);
+  } else pending = navigator.clipboard.writeText(text);
+  const [, digest] = await Promise.all([pending, local && sourceDigest(text)]);
+  copied = local ? { ...local, digest } : null;
+}
+
+export function download(data, name) {
+  const link = document.createElement('a');
+  link.href = data instanceof Blob ? URL.createObjectURL(data) : data;
+  link.download = name;
+  link.click();
+  if (data instanceof Blob) setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function sourceDigest(text) {
   const bytes = new TextEncoder().encode(text.replace(/\r\n?/g, '\n'));
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).join('.');
 }
@@ -29,12 +57,6 @@ export async function importFile(file) {
   return validateMarkup(file.name.replace(/(?:\.note)?\.(?:txt|md)$/i, '.note.md'), await file.text());
 }
 
-export function writeImage(blob, text) {
-  const payload = { 'image/png': blob };
-  if (text !== undefined) payload['text/plain'] = new Blob([text], { type: 'text/plain' });
-  return navigator.clipboard.write([new ClipboardItem(payload)]);
-}
-
 export async function encodePNG(canvas) {
   try {
     const blob = await new Promise(resolve => canvas.toBlob(resolve));
@@ -45,11 +67,8 @@ export async function encodePNG(canvas) {
   }
 }
 
-export function capture(tile, rect, signal) {
-  return composite([tile], rect ? [rect] : [], signal);
-}
 async function snapshotPart(tile, rect) {
-  const png = await capture(tile, rect);
+  const png = await composite([tile], rect ? [rect] : []);
   const [width, height] = artSize(tile);
   const area = rect || { width, height };
   return { ...(await bitmapPart(png, 'Selection.png')), w: area.width, h: area.height };
@@ -87,15 +106,8 @@ export function validateMarkup(name, data) {
   if (!data.trim() || data.includes('\0')) throw Error('Empty or invalid text');
   return { name, data };
 }
-export const artSize = t => {
-  const child = t.art.firstElementChild;
-  if (child?.contentWindow) return [child.clientWidth, child.clientHeight];
-  if (t.art.clientWidth && (child?.localName === 'img' || child?.comparisonStill)) return [t.art.clientWidth,t.art.clientHeight];
-  return [Math.round(t.w / t.scale),Math.round(t.h / t.scale)];
-};
-
 // Draw each source once. Encode only the final image, even for a multi-file reference.
-async function composite(tiles, rects, signal) {
+export async function composite(tiles, rects = [], signal) {
   const single = tiles.length === 1;
   const first = tiles[0];
   const { renderCanvas } = await import('./svg-export.js');
@@ -135,85 +147,58 @@ async function composite(tiles, rects, signal) {
   return encodePNG(canvas);
 }
 
-export function visualDialog(tiles, rects, links, prompt, copy, save, done) {
-  const box = dialog('Copy visual reference');
-  const status = element('small', 'Preparing PNG…');
-  const text = element('textarea');
-  text.ariaLabel = 'Visual reference context';
-  bindDraft(box, text, draftKey('visual', links), () => prompt);
-  text.className = 'visual-context';
-  const image = element('img');
-  image.alt = 'Visual reference';
-  image.hidden = true;
-  let url, blob;
-  const controller = new AbortController();
-  const originals = tiles.map(t => t.asset);
-  const current = () => tiles.every((t,i) => t.isConnected && t.asset === originals[i]);
-  const write = async combined => {
-    if (!current()) { status.textContent = 'Design changed. Reopen this reference.'; return; }
-    try {
-      await writeImage(blob, combined ? text.value : undefined);
-      box.close();
-      done();
-    } catch { status.textContent = 'Clipboard unavailable. Save PNG or copy text separately.'; }
-  };
-  const footer = element('div', null, 'row');
-  const both = button('Image + text', () => write(true), true);
-  const png = button('Image only', () => write(false));
-  const download = button('Save PNG', () => save(blob, 'Reference.png'));
-  both.disabled = png.disabled = download.disabled = true;
-  footer.append(both,png,button('Text only', async () => {
-    if (!current()) return status.textContent = 'Design changed. Reopen this reference.';
-    if (await copy(text.value, 'Context copied')) status.textContent = 'Context copied';
-  }),download);
-  box.append(image,status,text,footer);
-  box.addEventListener('close', () => {
-    controller.abort();
-    if (url) URL.revokeObjectURL(url);
-  });
-  composite(tiles,rects,controller.signal).then(result => {
-    if (!box.open) return;
-    if (!result || !current()) throw Error();
-    blob = result;
-    image.src = url = URL.createObjectURL(blob);
-    image.hidden = false;
-    status.textContent = 'Some apps paste only one format. Use the separate buttons if needed.';
-    both.disabled = png.disabled = download.disabled = false;
-  }).catch(() => { status.textContent = 'Capture unavailable. Try Focus or a smaller region.'; });
-}
-
 // Clipboard data identifies a local selection. Never take file operations or
 // paths from pasted text, and never send the designs through the clipboard API
 // just to duplicate them.
-export const canvasType = 'application/x-open-canvas';
-let clipboardChannel;
-export function connectClipboard(storageId, current) {
+export function connect(storageId) {
   clipboardChannel?.close();
-  if (!window.BroadcastChannel) return;
+  clipboardChannel = null;
+  if (!storageId || !window.BroadcastChannel) return;
   clipboardChannel = new BroadcastChannel('open-canvas:' + storageId);
   clipboardChannel.onmessage = ({ data }) => {
-    const copied = current();
     if (data?.request && data.request === copied?.token && copied.items)
       clipboardChannel.postMessage({ token: copied.token, items: copied.items });
   };
 }
-export function sharedSelection(token, tiles) {
+function sharedSelection(token, tiles) {
   if (!clipboardChannel || !/^[a-f0-9-]{36}$/i.test(token)) return;
   return new Promise(resolve => {
     const channel = clipboardChannel;
-    const timer = setTimeout(() => finish(), 240);
-    function finish(items) {
-      clearTimeout(timer);
-      channel.removeEventListener('message', receive);
-      resolve(items);
-    }
-    function receive({ data }) {
+    const signal = AbortSignal.timeout(240);
+    signal.onabort = () => resolve();
+    channel.addEventListener('message', ({ data }) => {
       if (data?.token !== token || !Array.isArray(data.items)) return;
       if (data.items.every(i => tiles.get(i?.path)?.asset.url === i?.url &&
-          [i.x,i.y,i.w,i.h,i.scale].every(Number.isFinite) && i.w > 0 && i.h > 0 && i.scale > 0)) finish(data.items);
-    }
-    channel.addEventListener('message', receive);
+          [i.x,i.y,i.w,i.h,i.scale].every(Number.isFinite) && i.w > 0 && i.h > 0 && i.scale > 0)) resolve(data.items);
+    }, { signal });
     channel.postMessage({ request: token });
   });
 }
-window.addEventListener('pagehide', () => clipboardChannel?.close());
+
+// Read event data synchronously. Toolbar reads may finish after a new copy.
+export async function read(data, library, tiles) {
+  const current = copied;
+  let token, text, html, files;
+  if (data) {
+    token = data.getData(canvasType);
+    text = data.getData('text/plain');
+    html = data.getData('text/html');
+    files = [...data.files];
+  } else {
+    for (const item of await navigator.clipboard.read()) {
+      const image = item.types.find(type => /^image\/(png|webp|jpeg)$/.test(type));
+      const readText = async type => item.types.includes(type) ? (await item.getType(type)).text() : '';
+      text = await readText('text/plain');
+      html = await readText('text/html');
+      if (!text && !html && !image) continue;
+      files = image ? [new File([await item.getType(image)], 'Clipboard.' + image.split('/')[1])] : [];
+      if (copied !== current) return;
+      if (!image && !html && current?.token && current.items && text === paths(current.items, library)) return current;
+      break;
+    }
+    if (!files) throw Error('Clipboard unavailable');
+  }
+  if (token) return token === current?.token ? current : { items: await sharedSelection(token, tiles), token };
+  if (text && current?.digest && await sourceDigest(text) === current.digest) return current;
+  return { files, text, html };
+}
