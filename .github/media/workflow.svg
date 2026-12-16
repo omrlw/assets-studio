@@ -4,13 +4,9 @@
     <linearGradient id="sky" x2="0" y2="1">
       <stop stop-color="#0853ba"/><stop offset=".58" stop-color="#66c6ff"/><stop offset=".86" stop-color="#ffedb2"/>
     </linearGradient>
-    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse">
-      <circle cx="9" cy="9" r="1" fill="#c7daff"/>
-    </pattern>
     <clipPath id="card"><rect x="48" y="39" width="272" height="262" rx="23"/></clipPath>
   </defs>
   <rect width="960" height="340" rx="22" fill="#edf5ff"/>
-  <rect width="960" height="340" rx="22" fill="url(#grid)"/>
   <g font-family="Inter, Segoe UI, Arial, sans-serif" fill="#102341">
     <g clip-path="url(#card)">
       <rect x="48" y="39" width="272" height="262" fill="url(#sky)"/>

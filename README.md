@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src=".github/media/banner.png" width="100%" alt="Open Canvas — Design with AI. Keep the files. A local canvas for AI coding agents.">
+  <img src=".github/media/banner.png" width="100%" alt="Open Canvas — Design in chat. See it live. A local canvas for AI coding agents.">
 </h1>
 
 <p align="center">
@@ -56,9 +56,9 @@ Keep existing files intact.
 
 ## What can you create?
 
-![Interactive mixtape, Kickflip SVG illustration, visits chart, animated daylight switch, boarding pass and Canvas waveform](.github/media/component-gallery.webp)
+![Interactive mixtape, Kickflip SVG illustration, animated daylight switch and visits chart](.github/media/component-gallery.webp)
 
-[Mixtape](assets/01-Sound/02-Mixtape.html) · [Kickflip](assets/03-Ink-Crew/02-Kickflip.svg) · [Activity](assets/00-components/Activity.html) · [Daylight](assets/02-Actions/01-Daylight%20%282%29.html) · [Boarding pass](assets/00-components/Boarding.html) · [Scope](assets/01-Sound/Scope.html)
+[Mixtape](assets/01-Sound/02-Mixtape.html) · [Kickflip](assets/03-Ink-Crew/02-Kickflip.svg) · [Daylight](assets/02-Actions/01-Daylight%20%282%29.html) · [Activity](assets/00-components/Activity.html) · [All designs](assets/)
 
 ## Give your agent a precise target
 
@@ -72,47 +72,12 @@ Keep existing files intact.
 
 Use OpenAI Codex, Claude Code, Cursor, Gemini CLI, GitHub Copilot or Windsurf in a mode that can write local files. The shared folder is the connection. [Try a landing page or dashboard](docs/examples/README.md#more-design-prompts).
 
+The viewer runs [locally](docs/canvas.md#local-previews-and-trust) without an account, API key or telemetry. Only your agent uses AI tokens. **Copy to AI** puts a reference on your clipboard. You choose what to share.
+
 > The chat is the editor.<br>
 > Open Canvas is the canvas.<br>
 > Files are the source of truth.<br>
 > The browser is the engine.
-
-## FAQ
-
-<details>
-<summary>Does Open Canvas generate designs or use AI tokens?</summary>
-
-Your agent writes the designs and handles any AI usage or charges. The viewer makes no model calls, requires no account or API key and sends no telemetry. **Copy to AI** only copies to your clipboard. You choose what to share.
-
-</details>
-
-<details>
-<summary>Can I use an existing project?</summary>
-
-Yes. Save one self-contained HTML or SVG file per design in `assets/`. You can open the originals in a browser, commit them to Git or move them elsewhere. [Folder setup](docs/setup.md#opening-existing-work)
-
-</details>
-
-<details>
-<summary>How does this differ from a single HTML live preview?</summary>
-
-Keep multiple interactive versions visible together. [Compare](docs/canvas.md#compare) them at the same width or open one in [Focus](docs/canvas.md#focus) to check mobile, tablet and desktop layouts.
-
-</details>
-
-<details>
-<summary>Can I work offline?</summary>
-
-Yes, once installed. The local viewer runs inline CSS, JavaScript, SVG, Canvas and WebGL without a build step. Embed your resources. Preview frames block network requests but can run scripts, so [open trusted designs only](docs/canvas.md#local-previews-and-trust). Your agent may need a connection.
-
-</details>
-
-<details>
-<summary>Can I select part of a Canvas or WebGL drawing?</summary>
-
-Drag a region in Select mode. [Copy to AI](docs/review.md#send-a-precise-reference) can describe its bounds even when the drawing has no individual HTML elements.
-
-</details>
 
 ---
 

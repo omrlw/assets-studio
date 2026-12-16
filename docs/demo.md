@@ -2,7 +2,7 @@
 
 # Compare two HTML designs and send feedback to your AI agent
 
-The [28-second README demo](../README.md) uses the current source checkout and real file saves. The captions show example chat messages. A local script saves the files in place of an agent. Open Canvas never sends a prompt. The [v2.4.1 release](setup.md) has an earlier toolbar.
+The [27-second README demo](../README.md) uses the current source checkout and real file saves. The chat messages are illustrative. The close-ups follow the actual selection and the next save. A local script saves the files in place of an agent. Open Canvas never sends a prompt. The [v2.4.1 release](setup.md) has an earlier toolbar.
 
 [Watch or download the MP4](../.github/media/walkthrough.mp4)
 
