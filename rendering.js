@@ -12,80 +12,67 @@ export async function sourceText(asset, signal) {
   return response.text();
 }
 
-// A preview is keyed by the immutable asset object. Keep decoded surfaces bounded.
-function previewCache() {
-  const images = new Map();
-  let bytes = 0;
-  function remove(key) {
-    const image = images.get(key);
-    if (!image) return;
-    bytes -= image.width * image.height * 4;
-    images.delete(key);
-    if (!image.isConnected) image.width = image.height = 0;
-  }
-  return {
-    delete: remove,
-    get(key) {
-      const image = images.get(key);
-      if (image) {
-        images.delete(key);
-        images.set(key, image);
-      }
-      return image;
-    },
-    set(key, image) {
-      if (images.get(key) === image) return;
-      remove(key);
-      images.set(key, image);
-      bytes += image.width * image.height * 4;
-      while (bytes > 24 * 1024 ** 2 || images.size > 180) remove(images.keys().next().value);
-    },
-    has: key => images.has(key)
-  };
-}
-
-// Projected area, expressed as the side length of an equivalent square in CSS pixels.
-function projectedSize(tile, zoom) {
-  return Math.sqrt(tile.w * tile.h) * zoom / 100;
+// All executable previews use the same opaque sandbox, including saved versions and captures.
+export function preview(asset, mode = 'focus') {
+  const image = asset.image || mode === 'image';
+  const media = document.getElementById(image ? 'svg' : 'html').content.firstElementChild.cloneNode(true);
+  media.title = asset.name;
+  media.hasInspector = !image && mode === 'focus';
+  media.src = image ? asset.url : asset.url + '&' + mode;
+  return media;
 }
 
 // Bound both running documents and the work needed to produce missing stills.
-export function adaptiveRenderer(state, render, release, showImage) {
+export function adaptiveRenderer(state, { decorate, reportIssue, notify }) {
+  const frames = new WeakMap();
   const onscreen = new Set();
-  const stills = previewCache();
-  const active = new Set();
+  // Immutable revisions double as cache keys. Map order is least recently used first.
+  const stills = new Map();
+  let pixels = 0;
+  function discard(asset) {
+    const image = stills.get(asset);
+    if (!image) return;
+    stills.delete(asset);
+    pixels -= image.width * image.height;
+    if (!image.isConnected) image.width = image.height = 0;
+  }
   const retained = new Set();
-  let timer, frame, imageFrame, moving = false, target;
+  let moving, redraw, imageFrame, target;
   const images = new Set();
   function loadImages() {
     imageFrame = 0;
     if (moving || document.hidden) return;
-    let count = 0;
-    for (const art of images) {
+    const view = state();
+    for (const art of images.values().take(24)) {
       images.delete(art);
-      if (onscreen.has(art)) render(art);
-      if (++count === 24) break;
+      if (onscreen.has(art)) render(art, view);
     }
     if (images.size) imageFrame = requestAnimationFrame(loadImages);
   }
   function reset() {
+    clearTimeout(moving);
+    cancelAnimationFrame(redraw);
     cancelAnimationFrame(imageFrame);
+    moving = redraw = 0;
     images.clear();
     for (const art of retained) release(art);
     retained.clear();
-    active.clear();
     queue.clear();
   }
   function refresh() {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    if (document.hidden) return;
-    const { selected, selection, zoom, paused, expanded, center, inspecting } = state();
-    if (moving && !expanded && !paused) return;
     reset();
-    if (paused || expanded) target = null;
-    if (expanded) {
-      for (const art of onscreen) render(art);
+    const view = state();
+    const { selected, selection, zoom, paused, stage, center, inspecting, anchors } = view;
+    if (document.hidden || view.suspended) return;
+    if (paused || stage) target = null;
+    if (stage) {
+      // A fitted comparison is visible before IntersectionObserver delivers its first entries.
+      const page = stage.page ?? [selected];
+      if (!stage.manualZoom) for (const tile of page) onscreen.add(tile.art);
+      for (const art of onscreen) {
+        if (page.includes(art.parentElement)) render(art, view, true);
+        else release(art);
+      }
       return;
     }
     // A layout change can move a tile beneath a stationary pointer without pointermove.
@@ -101,17 +88,19 @@ export function adaptiveRenderer(state, render, release, showImage) {
       const { asset } = tile;
       const current = art.firstElementChild;
       const live = !!current?.contentWindow;
-      const hot = tile === target || tile.reveal || current === focused;
-      const inspect = inspecting && (hot || tile === selected);
-      const size = projectedSize(tile, zoom);
-      if (!hot && tile !== selected && size < 16) {
-        // Keep mounted images. Skip untouched placeholders entirely on subsequent passes.
-        if (live || art.abort || current?.comparisonStill || (!current && stills.has(asset))) render(art);
+      const hot = tile === target || tile === selected || tile.reveal || current === focused;
+      // Projected area as the side length of an equivalent square, in CSS pixels.
+      const size = Math.sqrt(tile.w * tile.h) * zoom / 100;
+      const native = asset.format === 'html' || asset.liveSVG;
+      if (!hot && size < 16) {
+        // A tiny tile may reuse an existing image, never start a new capture.
+        if (live || art.job || current?.comparisonStill || (!current && stills.has(asset))) {
+          if (native) lightweight(art, view, true);
+          else showImage(art);
+        }
         continue;
       }
-      const native = asset.format === 'html' || asset.liveSVG;
-      // An ordinary image already at its only detail level needs no work on hover or zoom.
-      if (!live && !native && !inspect && !tile.reveal && !tile.anchors?.length) {
+      if (!live && !native && !anchors.has(tile) && !tile.reveal && !(inspecting && hot)) {
         if (!current || current.comparisonStill) images.add(art);
         continue;
       }
@@ -124,115 +113,186 @@ export function adaptiveRenderer(state, render, release, showImage) {
         const dx = midpoint.x - tile.x - tile.w / 2, dy = midpoint.y - tile.y - tile.h / 2;
         priority = dx * dx + dy * dy;
       }
-      const eligible = !paused && !asset.image && asset.format !== 'md' &&
-        (hot || tile === selected || size >= (live ? 95 : 125));
+      const eligible = !paused && !asset.image && asset.format !== 'md' && (hot || size >= (live ? 95 : 125));
       ranked.push({ art, priority, live, eligible });
     }
     ranked.sort((a, b) => a.priority - b.priority);
     let budget = onscreen.size > 40 ? 5 : navigator.hardwareConcurrency <= 4 ? 6 : 10;
-    // Retire live documents before starting cold captures. Both use the same ordering.
+    // Reserve the budget in priority order. Retire live frames before starting cold captures.
+    const cold = [];
     for (const { art, eligible, live } of ranked) {
       const cost = art.parentElement.asset.heavy ? 2 : 1;
-      if (eligible && cost <= budget) {
-        budget -= cost;
-        active.add(art);
-      }
-      if (live) render(art);
+      const run = eligible && cost <= budget;
+      if (run) budget -= cost;
+      if (live || run) render(art, view, run);
+      else cold.push(art);
     }
-    for (const { art, live } of ranked) if (!live) render(art);
+    for (const art of cold) render(art, view);
     if (images.size) loadImages();
   }
   function schedule() {
-    if (!frame && !moving && !document.hidden) frame = requestAnimationFrame(refresh);
-  }
-  const queue = new Map();
-  const concurrency = navigator.hardwareConcurrency <= 4 ? 1 : 2;
-  let running = 0;
-  function pump() {
-    while (!moving && !document.hidden && running < concurrency && queue.size) {
-      const [art, job] = queue.entries().next().value;
-      queue.delete(art);
-      if (!onscreen.has(art) || active.has(art)) continue;
-      running++;
-      job().finally(() => {
-        running--;
-        pump();
-      });
-    }
+    if (!redraw && !moving && !document.hidden) redraw = requestAnimationFrame(refresh);
   }
   function cancel(art) {
     queue.delete(art);
     images.delete(art);
-    art.abort?.abort();
-    art.abort = null;
+    art.job?.controller.abort();
+    art.job = null;
   }
-  // One bitmap per immutable revision. A different viewport needs a new capture.
-  function lightweight(art) {
-    const { paused: stopped, zoom, selected } = state();
+  function replace(art, media) {
+    clearTimeout(art.loadTimer);
+    if (media) art.replaceChildren(media);
+    else if (art.firstChild) art.replaceChildren();
+  }
+  function release(art) {
+    cancel(art);
+    replace(art);
+    const overlays = art.parentElement.querySelectorAll('.pin,[data-resize]');
+    if (!overlays.length) return;
+    const { capture } = state();
+    for (const node of overlays) if (node !== document.activeElement && node !== capture) node.remove();
+  }
+  function showImage(art) {
+    cancel(art);
+    const { asset } = art.parentElement;
+    if (art.firstElementChild?.getAttribute('src') === asset.url) return;
+    replace(art, preview(asset, 'image'));
+  }
+
+  // A mounted document keeps its window and input state across mode changes.
+  function configure(frame, view) {
+    const art = frame.parentElement, tile = art.parentElement;
+    const { stage } = view;
+    const autoFit = !stage && !tile.manual && !tile.flags.size;
+    const mode = stage?.paused ? 'paused' : stage ? 'expanded' : autoFit ? 'auto' : 'fixed';
+    if (frame.mode !== mode) {
+      art.failed = null;
+      frame.mode = mode;
+      frame.contentWindow.postMessage({ preview: mode, measure: tile.measuredURL !== tile.asset.url }, '*');
+    }
+    if (stage?.paused) capture(art, tile.comparisonViewport, 1440, true);
+  }
+  function loaded() {
+    this.onload = null;
+    if (!this.isConnected) return;
+    const art = this.parentElement, tile = art.parentElement;
+    clearTimeout(art.loadTimer);
+    art.querySelector('canvas')?.remove();
+    if (tile.reading) this.contentWindow.postMessage({ inspect: 'restore', ...tile.reading }, '*');
+    const view = state();
+    configure(this, view);
+    decorate(tile, true);
+  }
+  function render(art, view, live = false) {
     const tile = art.parentElement;
-    const asset = tile.asset;
+    const { asset } = tile;
+    const { stage, cursor } = view;
+    decorate(tile);
+    if (asset.format === 'md') return;
     const current = art.firstElementChild;
-    const tiny = tile !== selected && tile !== target && !tile.reveal && projectedSize(tile, zoom) < 16;
-    if (!tiny && asset.format === 'svg' && !asset.dynamic) return showImage(tile);
-    const width = Math.round(tile.w / tile.scale), height = Math.round(tile.h / tile.scale);
-    const key = [width, height, tile.scale, tile.reading?.x || 0, tile.reading?.y || 0].join('/');
-    const cached = current?.asset === asset && current.key === key ? current : stills.get(asset);
-    if (tiny) {
-      cancel(art);
-      clearTimeout(art.loadTimer);
-      if (cached?.key === key) {
-        if (cached !== current) art.replaceChildren(cached);
-      } else if (current?.contentWindow || current?.comparisonStill) art.replaceChildren();
-      return;
+    if (stage?.paused && current?.comparisonStill === tile.comparisonViewport) return;
+    if (!live && (asset.format === 'html' || asset.liveSVG)) return lightweight(art, view);
+    if (!live || asset.image) return showImage(art);
+    if (!stage?.paused) cancel(art);
+
+    const tabIndex = cursor ? 0 : -1;
+    if (current?.contentWindow) {
+      if (current.tabIndex !== tabIndex) current.tabIndex = tabIndex;
+      if (current.onload) return;
+      return configure(current, view);
     }
-    const pixels = Math.max(tile.w, tile.h) * zoom / 100;
-    const limit = pixels <= 56 ? 112 : stopped && pixels > 128 ? 512 : 256;
-    const live = current?.contentWindow && !current.onload;
-    if (current?.contentWindow && !live) return;
-    if (art.abort && (art.abort.limit !== limit || art.abort.key !== key)) cancel(art);
-    if (!live && cached?.key === key) {
-      if (cached !== current) art.replaceChildren(cached);
-      if (stopped || cached.limit >= limit) return;
-    }
-    if (art.abort || (!live && art.failed === key)) return;
-    queue.set(art, async () => {
-      const controller = art.abort = new AbortController();
-      controller.limit = limit;
-      controller.key = key;
-      const { signal } = controller;
-      const valid = () => !signal.aborted && onscreen.has(art) && tile.asset === asset && !active.has(art);
+    const focus = stage || asset.format === 'svg' || view.anchors.has(tile);
+    const frame = preview(asset, focus ? 'focus' : 'run');
+    frame.tabIndex = tabIndex;
+    frame.onload = loaded;
+    art.failed = null;
+    if (!stage && current?.asset === asset) art.prepend(frame);
+    else replace(art, frame);
+    art.loadTimer = setTimeout(() => {
+      if (!frame.isConnected) return;
+      reportIssue(tile, { type: 'Resource', message: 'Preview is slow to load. Recheck to retry.', warning: true });
+    }, 10000);
+    frames.set(frame.contentWindow, art);
+  }
+
+  // A comparison still belongs only to the current viewport. Canvas thumbnails
+  // share the same workers and cancellation rules but can enter the LRU cache.
+  const queue = new Map();
+  const concurrency = navigator.hardwareConcurrency <= 4 ? 1 : 2;
+  let running = 0;
+  function capture(art, key, limit, comparison = false) {
+    if (art.job && (art.job.limit !== limit || art.job.key !== key)) cancel(art);
+    if (art.job || art.failed === key) return;
+    queue.set(art, { key, limit, comparison });
+    if (running < concurrency) pump();
+  }
+  async function pump() {
+    running++;
+    while (!moving && !document.hidden && queue.size) {
+      const [art, request] = queue.entries().next().value;
+      const { key, limit, comparison } = request;
+      queue.delete(art);
+      const tile = art.parentElement, asset = tile.asset;
+      art.job = request;
+      request.controller = new AbortController();
+      const { signal } = request.controller;
       try {
-        const { still, thumbnail } = await import('./svg-export.js');
-        if (!valid()) return;
-        let image;
-        if (live) {
-          try { image = await still(current, limit, signal); }
-          catch { signal.throwIfAborted(); }
-        }
-        image ??= await thumbnail(asset, width, height, limit, signal, tile.reading);
-        if (!valid()) {
+        const { renderCanvas } = await import('./svg-export.js');
+        signal.throwIfAborted();
+        const image = await renderCanvas(tile, null, signal, request);
+        if (signal.aborted) {
           image.width = image.height = 0;
-          return;
+          continue;
         }
-        Object.assign(image, { asset, key, limit });
-        stills.set(asset, image);
-        art.replaceChildren(image);
+        if (comparison) image.comparisonStill = key;
+        else {
+          Object.assign(image, { asset, key, limit });
+          discard(asset);
+          stills.set(asset, image);
+          pixels += image.width * image.height;
+          while (pixels > 6 * 1024 ** 2 || stills.size > 180) discard(stills.keys().next().value);
+        }
+        replace(art, image);
         art.failed = null;
       } catch {
-        if (!valid()) return;
+        if (signal.aborted) continue;
         art.failed = key;
-        if (cached?.key === key && cached.width) art.replaceChildren(cached);
-        else if (asset.format === 'svg' && !stopped) showImage(tile);
-        else art.replaceChildren();
+        if (comparison) notify('Snapshot unavailable · Dynamic content may still change');
+        else if (stills.get(asset)?.key === key) replace(art, stills.get(asset));
+        else if (asset.format === 'svg' && !state().paused) showImage(art);
+        else replace(art);
       } finally {
-        if (art.abort === controller) art.abort = null;
+        if (art.job === request) art.job = null;
       }
-    });
-    pump();
+    }
+    running--;
+  }
+  function lightweight(art, { paused, zoom }, tiny = false) {
+    const tile = art.parentElement;
+    const { asset, reading, scale } = tile;
+    if (!tiny && asset.format === 'svg' && !asset.dynamic) return showImage(art);
+    if (art.firstElementChild?.comparisonStill) replace(art);
+    const current = art.firstElementChild;
+    const key = [tile.w, tile.h, scale, reading?.x || 0, reading?.y || 0].join('/');
+    const cached = current?.key === key ? current : stills.get(asset);
+    const longestSide = Math.max(tile.w, tile.h) * zoom / 100;
+    const limit = longestSide <= 56 ? 112 : paused && longestSide > 128 ? 512 : 256;
+    if (tiny && cached?.key !== key) {
+      cancel(art);
+      return replace(art);
+    }
+    if ((tiny || !current?.contentWindow) && cached?.key === key) {
+      if (cached !== current) {
+        stills.delete(asset);
+        stills.set(asset, cached);
+        replace(art, cached);
+      }
+      if (tiny || paused || cached.limit >= limit) return cancel(art);
+    }
+    capture(art, key, limit);
   }
   function leave(art, keep = false) {
     onscreen.delete(art);
-    active.delete(art);
     if (target === art.parentElement) target = null;
     if (keep && retained.size < 6 && art.firstElementChild?.contentWindow) {
       cancel(art);
@@ -249,54 +309,55 @@ export function adaptiveRenderer(state, render, release, showImage) {
     schedule();
   }, { root: document.getElementById('viewport') });
   return {
-    active, onscreen, stills, observer, schedule, cancel, refresh, lightweight,
-    forget(art) {
+    onscreen, observer, schedule, refresh,
+    source(source) {
+      const art = frames.get(source);
+      if (onscreen.has(art) && art.firstElementChild?.contentWindow === source) return art;
+    },
+    invalidate({ asset, art }, reload = false) {
+      discard(asset);
+      art.failed = null;
+      if (reload) return release(art);
+      cancel(art);
+      art.querySelector('canvas')?.remove();
+    },
+    forget(art, removed = false) {
+      if (removed) discard(art.parentElement.asset);
       observer.unobserve(art);
       retained.delete(art);
       leave(art);
     },
     suspend() {
-      clearTimeout(timer);
-      cancelAnimationFrame(frame);
-      frame = 0;
-      moving = false;
-      target = null;
       reset();
+      target = null;
       for (const art of onscreen) release(art);
     },
-    prioritize(tile) {
-      if (target === tile || document.hidden) return;
-      const { paused, expanded } = state();
-      if (paused || expanded) return;
-      target = tile;
-      schedule();
+    prioritize(tile, immediate = false) {
+      const view = state();
+      if (document.hidden || view.suspended || (!view.stage && view.paused)) return;
+      if (!view.stage && target !== tile) {
+        target = tile;
+        schedule();
+      }
+      if (immediate && !tile.asset.image && !tile.art.firstElementChild?.contentWindow) {
+        render(tile.art, view, true);
+      }
     },
-    get target() { return target; },
     navigate() {
       if (!moving) {
+        cancelAnimationFrame(redraw);
+        redraw = 0;
         queue.clear();
         images.clear();
-        for (const art of onscreen) if (art.abort && !art.firstElementChild?.contentWindow) cancel(art);
+        for (const art of onscreen) if (art.job && !art.firstElementChild?.contentWindow) cancel(art);
       }
-      moving = true;
-      clearTimeout(timer);
-      timer = setTimeout(() => { moving = false; schedule(); }, 95);
+      clearTimeout(moving);
+      moving = setTimeout(() => {
+        moving = null;
+        schedule();
+      }, 95);
     }
   };
-}
-
-let inspector;
-export async function activate(frame) {
-  if (frame.focused || !frame.contentWindow) return;
-  inspector ??= fetch('inspect.js').then(response => {
-    if (!response.ok) throw Error('Cannot load inspector');
-    return response.text();
-  }).catch(error => { inspector = null; throw error; });
-  const source = await inspector;
-  if (frame.isConnected && !frame.focused) {
-    frame.contentWindow.postMessage({ activate: source }, '*');
-    frame.focused = true;
-  }
 }
 
 // Loading a disposable frame and waiting for its reply share a bounded lifetime.

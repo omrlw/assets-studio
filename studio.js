@@ -4,8 +4,8 @@ import { undo, redo, record, replayOperation, recordFiles, mutate, writeBatch } 
 import * as clipboard from './clipboard.js';
 import * as prompts from './context.js';
 import { $, clone, controls, notify, flushConflicts, copyReference, element, button, dialog, popupMenu, positionPopover,
-  arrangeGallery, freezeVariant, syncReading, presentation, historyPanel, renderExplorer, renderSections, drawMarks } from './workspace.js';
-import { adaptiveRenderer, activate, artSize, sourceText } from './rendering.js';
+  arrangeGallery, syncReading, presentation, historyPanel, renderExplorer, renderSections, drawMarks } from './workspace.js';
+import { adaptiveRenderer, artSize, sourceText } from './rendering.js';
 import { caption as captionHeight, gap, clearance, bounds, overlaps, settle, placement, snap, pack, bottom, spatialIndex } from './geometry.js';
 import { readNote, writeNote, describe, movedPath, parentPath } from './annotations.js';
 
@@ -32,17 +32,20 @@ if (mod === '⌘') {
 }
 
 const tiles = new Map();
+// The explorer and the board walk the same ordered folders.
+const rootGroup = { path: '', files: [], children: [] }, trashGroup = { path: trash, files: [] };
 let collections = new Map();
+const groupOf = path => path === trash ? trashGroup : path ? collections.get(path) : rootGroup;
 let library, folder = '';
 let visible = [], groups = [];
-let filesByFolder = new Map(), expanded = new Set(), collapsed = new Set();
+let expanded = new Set(), collapsed = new Set();
 let selectionSet = new Set(), selected, anchor, pendingSelection;
 // Canvas has no stage. Focus and Compare share the board to restore on exit.
 let stage, searchView;
 let stopped = false, zoom = 100;
 // One pointer owns the gesture until release, cancellation or loss of capture.
 let drag, pointer, lastPaste;
-let tool = 'cursor', space = false;
+let space = false;
 let picks = [], pendingPick, hoverFrame, sequence = 0;
 const fileIcon = asset =>
   asset.image ? '#image-icon' : asset.format === 'md' ? '#note-icon' : asset.format === 'html' ? '#code' : '#vector';
@@ -67,46 +70,59 @@ const folderLabel = path => path.split('/').map(part =>
   part.replace(/^\d+[-_]/, '').replace(/[-_]/g, ' ').trim() || part
 ).join(' / ');
 const isNote = tile => tile?.asset.format === 'md';
+const isDesign = tile => !isNote(tile);
 
 const toolButtons = [...document.querySelectorAll('.tools button[aria-keyshortcuts]')];
 const shortcuts = new Map([...toolButtons, preview, compareButton].map(b => [b.ariaKeyShortcuts, b]));
 const inFocus = () => !!stage && !stage.items;
-const isHand = () => space || tool === 'hand';
+const isHand = () => space || main.dataset.tool === 'hand';
 const extendsSelection = e => e.ctrlKey || e.metaKey || e.shiftKey;
-const picking = () => (tool === 'select' || tool === 'note') && !space && !drag?.middle;
+const picking = () => !space && !drag?.middle && (main.dataset.tool === 'select' || main.dataset.tool === 'note');
 const frameWindow = (tile = selected) => tile?.art.firstElementChild?.contentWindow;
+let inspector;
 async function inspect(action, detail, tile = selected) {
   const frame = tile?.art.firstElementChild;
   if (!frame?.contentWindow) return;
   if (frame.onload) {
-    if (!['pick', 'scroll', 'reveal'].includes(action)) return;
+    // Pins and pending reveals are restored once by the load handler.
+    if (action !== 'pick' && action !== 'scroll') return;
     frame.addEventListener('load', () => {
-      if (frame.isConnected && (!detail?.seq || detail.seq === sequence)) inspect(action, detail, tile);
+      if (frame.isConnected) inspect(action, detail, tile);
     }, { once: true });
     return;
   }
-  if (!frame.focused && action !== 'restore') {
-    try { await activate(frame); } catch { return notify('Inspector unavailable'); }
+  // Promote a running Canvas document only on its first inspection command.
+  if (!frame.hasInspector && action !== 'restore') {
+    inspector ??= sourceText({ url: 'inspect.js' }).catch(() => {
+      notify('Inspector unavailable');
+      inspector = null;
+    });
+    const source = await inspector;
+    if (!source || !frame.isConnected) return;
+    if (!frame.hasInspector) {
+      frame.contentWindow.postMessage({ activate: source }, '*');
+      frame.hasInspector = true;
+    }
   }
-  frame.contentWindow?.postMessage({ inspect: action, ...detail }, '*');
+  if (!detail?.seq || detail.seq === sequence) frame.contentWindow?.postMessage({ inspect: action, ...detail }, '*');
 }
 function visual(tile) {
   if (tile.asset.image) return 1;
   if (!stage) return tile.scale;
-  return stage.widths?.has(tile) ? Number(tile.style.getPropertyValue('--factor')) || 1 : 1;
+  return stage.items ? Number(tile.style.getPropertyValue('--factor')) || 1 : 1;
 }
-function chooseTool(next) {
-  tool = main.dataset.tool = next;
-  for (const button of toolButtons) button.ariaPressed = button.id === tool;
+function chooseTool(next, restoring = false) {
+  main.dataset.tool = next;
+  if (!stage && !restoring) saveSettings();
+  for (const button of toolButtons) button.ariaPressed = button.id === next;
   spaceMode();
   clearReference();
   renderer.schedule();
   viewport.focus({ preventScroll: true });
-  saveSoon();
 }
 function clearReference() {
   if (drag?.region) finishDrag();
-  if (picks.length && selected?.art.firstElementChild?.focused) inspect('clear');
+  if (picks.length && selected?.art.firstElementChild?.hasInspector) inspect('clear');
   pendingPick = null;
   sequence++;
   cancelAnimationFrame(hoverFrame);
@@ -166,7 +182,7 @@ function lockPick(pick) {
   next.push(pick);
   paintPicks(next);
   pendingPick = null;
-  if (event && tool === 'note') openNote(undefined, event);
+  if (event && main.dataset.tool === 'note') openNote(undefined, event);
   else if (menuPoint) contextFor(selected, ...menuPoint);
 }
 function traceRegion(event, dx, dy) {
@@ -223,7 +239,7 @@ function pickRegion(region, event) {
     outline.hidden = true;
     if (frameWindow()) return inspect('pick', { ...end, seq: ++sequence });
     pendingPick = null;
-    if (tool === 'note') openNote(undefined, event);
+    if (main.dataset.tool === 'note') openNote(undefined, event);
     else if (stopped && !selected.asset.image) notify('Play to select an element, or drag to select a region');
     return;
   }
@@ -243,7 +259,7 @@ function focusMessage(data, tile) {
     if ((dx || dy) && stage?.page && syncScroll.ariaPressed === 'true' && tile.art.matches(':hover'))
       syncReading(tile, stage.page);
     hoverBox.hidden = true;
-    if (tile.anchors?.some(a => a.link.region)) updatePins(tile);
+    if (anchors.get(tile)?.some(a => a.link.region)) updatePins(tile);
     if (tile !== selected || !picks.length) return;
     for (const pick of picks) {
       pick.rect.x += dx;
@@ -295,8 +311,6 @@ function layoutView(fit = false) {
   gallery.style.setProperty('--device-width', w + 'px');
   gallery.style.setProperty('--device-height', h + 'px');
   applyView({ left: (w * scale - width) / 2, top: stage.items ? (h * scale - height) / 2 : 0, zoom: scale * 100 });
-  // A fitted page is entirely visible. Mount both sides before the first comparison paint.
-  if (stage.page && !stage.manualZoom) for (const tile of stage.page) onscreen.add(tile.art);
   renderer.refresh();
 }
 device.onchange = custom.onchange = () => {
@@ -337,148 +351,60 @@ function canvasCenter({ left, top } = camera()) {
   return { x: (left + (width + panelEdge()) / 2) * 100 / zoom, y: (top + height / 2) * 100 / zoom };
 }
 const renderer = adaptiveRenderer(() => ({
-  selected, selection: selectionSet, zoom, paused: stopped, expanded: !!stage, inspecting: picking(), center: canvasCenter
-}), syncArt, releaseArt, showImage);
-const { onscreen, stills, lightweight } = renderer;
-const previewFrames = new WeakMap();
+  selected, selection: selectionSet, zoom, paused: stopped, stage, center: canvasCenter, anchors,
+  inspecting: picking(), cursor: main.dataset.tool === 'cursor', capture: drag?.capture, suspended: main.inert
+}), { decorate, reportIssue, notify });
+const { onscreen } = renderer;
 
 function handles(tile) {
   if (stage || tile.flags.size || tile.querySelector('[data-resize]')) return;
   tile.append($('#resize-handles').content.cloneNode(true));
 }
-function releaseArt(art) {
-  renderer.cancel(art);
-  clearTimeout(art.loadTimer);
-  if (art.firstChild) art.replaceChildren();
-  art.parentElement?.querySelectorAll('.pin,[data-resize]').forEach(node => {
-    if (node !== drag?.capture && node !== document.activeElement) node.remove();
-  });
-}
-
-function syncArt(art, reload = false) {
-  const tile = art.parentElement;
-  const outsideView = stage && (stage.page ? !stage.page.includes(tile) : tile !== selected);
-  if (!tile || tile.hidden || presenting || document.hidden || outsideView) return releaseArt(art);
-  if (reload) {
-    releaseArt(art);
-    art.failed = null;
-  }
+// The same selection and pins survive changes of preview.
+function decorate(tile, loaded = false) {
   if (selectionSet.has(tile)) handles(tile);
   if (isNote(tile)) {
-    if (!art.firstChild) renderNote(art, tile.note ?? readNote(tile.asset.excerpt || ''));
+    if (!tile.art.firstChild) renderNote(tile.art, tile.note ?? readNote(tile.asset.excerpt || ''));
     return;
   }
-  if (tile.anchors?.length && pins.ariaPressed === 'true' && !tile.querySelector('.pin')) refreshPins(tile);
-  if (art.firstElementChild?.comparisonStill) {
-    if (stage?.capture) return;
-    art.replaceChildren();
-  }
-  const { asset } = tile;
-  const live = stage || renderer.active.has(art);
-  if (!live && (asset.format === 'html' || asset.liveSVG)) return lightweight(art);
-  renderer.cancel(art);
-  if (!live || asset.image) return showImage(tile);
-
-  const current = art.firstElementChild;
-  const same = current?.asset === asset;
-  const focus = !!stage || !!tile.anchors?.length || asset.format === 'svg' ||
-    (picking() && (tile === renderer.target || tile === selected));
-  const tabIndex = tool === 'cursor' ? 0 : -1;
-  if (same && current.contentWindow) {
-    if (current.tabIndex !== tabIndex) current.tabIndex = tabIndex;
-    if (current.onload) return;
-    if (focus && !current.focused) activate(current).catch(() => notify('Inspector unavailable'));
-    return syncFrameMode(current, tile);
-  }
-  const frame = clone('html');
-  Object.assign(frame, { asset, tabIndex, focused: focus, title: asset.name, src: asset.url + (focus ? '&focus' : '&run') });
-  art.failed = null;
-  clearTimeout(art.loadTimer);
-  art.loadTimer = setTimeout(() => {
-    if (!frame.isConnected) return;
-    reportIssue(tile, { type: 'Resource', message: 'Preview is slow to load. Recheck to retry.', warning: true });
-    if (!stage && !renderer.active.has(art)) {
-      frame.remove();
-      lightweight(art);
-    }
-  }, 10000);
-  frame.onload = () => {
-    frame.onload = null;
-    if (!frame.isConnected || tile.asset !== asset) return;
-    clearTimeout(art.loadTimer);
-    art.querySelector('canvas')?.remove();
-    if (tile.reading) inspect('restore', tile.reading, tile);
-    syncFrameMode(frame, tile);
-    if (tile === selected && picks.length && !pendingPick) inspect('restorePicks', { links: picks.map(p => p.link), seq: ++sequence });
-    if (tile.anchors?.length) refreshPins(tile);
-    revealTarget(tile);
-    if (!stage && !renderer.active.has(art)) lightweight(art);
-  };
-  if (same && current.localName === 'canvas' && !stage) art.prepend(frame);
-  else art.replaceChildren(frame);
-  previewFrames.set(frame.contentWindow, art);
+  if (loaded && tile === selected && picks.length && !pendingPick)
+    inspect('restorePicks', { links: picks.map(p => p.link), seq: ++sequence });
+  if (anchors.has(tile) && (loaded || pins.ariaPressed === 'true' && !tile.querySelector('.pin'))) refreshPins(tile);
+  if (loaded) revealTarget(tile);
 }
 
-function showImage(tile) {
-  const { art, asset } = tile;
-  const current = art.firstElementChild;
-  if (current?.asset === asset && current.localName === 'img') return;
-  clearTimeout(art.loadTimer);
-  const image = clone('svg');
-  image.asset = asset;
-  image.onload = () => {
-    if (image.isConnected) measurePreview(tile, asset.dimensions ?? [image.naturalWidth, image.naturalHeight]);
-  };
-  image.onerror = () => {
-    if (!image.isConnected) return;
-    tile.classList.add('invalid');
-    reportIssue(tile, { type: 'Image', message: 'Invalid or unreadable ' + asset.format.toUpperCase() });
-  };
-  image.src = asset.url;
-  art.replaceChildren(image);
-}
+gallery.addEventListener('load', ({ target }) => {
+  if (target.localName !== 'img') return;
+  const tile = target.closest('.tile');
+  measurePreview(tile, tile.asset.dimensions ?? [target.naturalWidth, target.naturalHeight]);
+}, true);
+gallery.addEventListener('error', ({ target }) => {
+  if (target.localName !== 'img') return;
+  const tile = target.closest('.tile');
+  tile.classList.add('invalid');
+  reportIssue(tile, { type: 'Image', message: 'Invalid or unreadable ' + tile.asset.format.toUpperCase() });
+}, true);
 
-function syncFrameMode(frame, tile) {
-  const canvasMode = !stage;
-  const autoFit = canvasMode && !tile.manual && !tile.flags.size;
-  if (frame.canvasMode !== canvasMode || frame.autoFit !== autoFit) {
-    frame.canvasMode = canvasMode;
-    frame.autoFit = autoFit;
-    frame.contentWindow.postMessage({
-      canvasMode, autoFit, measure: autoFit && tile.measuredURL !== tile.asset.url, paused: !!stage?.capture
-    }, '*');
-  }
-  if (stage?.capture) freezeVariant(frame, stage.capture.signal);
-}
-
-function setPlayback(stop) {
-  stopped = stop;
-  if (stop) for (const art of onscreen) renderer.cancel(art);
-  main.classList.toggle('stopped', stopped);
-  updatePlayback();
-  renderer.refresh();
-}
 function updatePlayback() {
-  const paused = stage?.items ? !!stage.capture : stopped;
+  const comparison = stage?.items;
+  const paused = comparison ? stage.paused : stopped;
   playback.ariaPressed = paused;
-  playback.title = playback.ariaLabel = (paused ? 'Play' : 'Pause') + (stage?.items ? ' comparison' : ' live previews in Canvas');
+  if (comparison) syncScroll.hidden = paused || compareMode.value === 'Switch';
+  playback.title = playback.ariaLabel = (paused ? 'Play' : 'Pause') + (comparison ? ' comparison' : ' live previews in Canvas');
 }
 playback.onclick = () => {
-  if (!stage?.items) {
-    setPlayback(!stopped);
-    return remember();
-  }
-  if (stage.capture) {
-    stage.capture.abort();
-    stage.capture = null;
+  if (stage?.items) {
+    stage.paused = !stage.paused;
+    if (stage.paused) {
+      clearReference();
+      notify('Static comparison · Play to inspect or scroll');
+    }
   } else {
-    stage.capture = new AbortController();
-    clearReference();
-    notify('Static comparison · Play to inspect or scroll');
+    stopped = !stopped;
+    saveSettings();
   }
-  for (const tile of stage.items) frameWindow(tile)?.postMessage({ paused: !!stage.capture }, '*');
   updatePlayback();
-  layoutView();
+  renderer.refresh();
 };
 
 document.onvisibilitychange = () => {
@@ -498,8 +424,8 @@ function createTile(asset, temporary = false) {
   tile.title = path;
   tile.asset = asset;
   if (asset.dimensions) tile.natural = previewSize(...asset.dimensions);
-  if (temporary) restoreSize(tile);
   tile.folder = folderOf(path);
+  if (temporary) restoreSize(tile);
   tile.button = tile.querySelector('button');
   tile.button.title = path + ' · Drag to move · Double-click to rename (F2)';
   tile.button.querySelector('small').textContent = folderLabel(tile.folder) || 'Root';
@@ -518,22 +444,49 @@ function createTile(asset, temporary = false) {
   return tile;
 }
 
-function updateFolders(added, folders = collections.keys()) {
-  // Insert only new nodes to preserve iframe state and keyboard focus.
-  if (added) {
-    let next = gallery.firstElementChild;
-    for (const tile of [...tiles.values()].sort((a, b) => order.compare(a.title, b.title))) {
-      if (!tile.isConnected) gallery.insertBefore(tile, next);
-      next = tile.nextElementSibling;
-    }
+// Only a directory change or a manual reorder changes the explorer hierarchy.
+function orderFolders(paths = collections.keys()) {
+  const children = Map.groupBy(paths, parentPath);
+  const priority = new Map(readPreference(folderKey));
+  const rank = path => priority.get(path) ?? Infinity;
+  const previous = collections;
+  collections = new Map();
+  function branch(path) {
+    const group = previous.get(path) ?? { path };
+    collections.set(path, group);
+    group.children = (children.get(path) ?? []).map(branch);
+    return group;
   }
-  filesByFolder = Map.groupBy(gallery.children, tile => tile.revision ? undefined : tile.folder);
-  filesByFolder.delete(undefined);
-  const paths = new Set(folders);
-  for (const path of filesByFolder.keys()) if (path && path !== trash) paths.add(path);
-  const trashCount = filesByFolder.get(trash)?.length ?? 0;
+  for (const names of children.values()) names.sort((a, b) => rank(a) - rank(b) || order.compare(a, b));
+  rootGroup.children = (children.get('') ?? []).map(branch);
+}
+
+function updateFolders(added, folders) {
+  // Merge the new nodes into gallery order. Moving an existing iframe would reload it.
+  let next = gallery.firstElementChild;
+  for (const tile of added.sort((a, b) => order.compare(a.title, b.title))) {
+    while (next !== sections && order.compare(next.title, tile.title) <= 0) next = next.nextElementSibling;
+    gallery.insertBefore(tile, next);
+  }
+  // A file event can precede notification of its parent directory.
+  if (folders || added.some(tile => !groupOf(tile.folder))) {
+    const paths = new Set(folders ?? collections.keys());
+    for (const tile of tiles.values()) {
+      for (let p = tile.folder; p && p !== trash && !paths.has(p); p = parentPath(p)) paths.add(p);
+    }
+    orderFolders(paths);
+  }
+  for (const group of [rootGroup, trashGroup, ...collections.values()]) group.files = [];
+  comments = [];
+  for (const tile of gallery.children) {
+    if (!tile.asset || tile.revision) continue;
+    groupOf(tile.folder).files.push(tile);
+    if (tile.note) comments.push(tile);
+  }
+  $('#notes-manager small').textContent = comments.length;
+  const trashCount = trashGroup.files.length;
   emptyTrash.disabled = !(trashCount || deletedFolders.childElementCount);
-  renderTree(paths);
+  renderTree();
   allAssets.querySelector('small').textContent = tiles.size - trashCount;
 }
 
@@ -542,7 +495,7 @@ function toggleFolder(path, onCanvas = false) {
   if (!paths.delete(path)) paths.add(path);
   if (onCanvas) filter();
   else renderTree();
-  saveSoon();
+  saveSettings();
 }
 
 function expandTo(path) {
@@ -550,10 +503,8 @@ function expandTo(path) {
   for (let p = path; p; p = parentPath(p)) expanded.add(p);
   return expanded.size !== before;
 }
-function renderTree(paths = collections.keys()) {
-  collections = renderExplorer(sideFolders, paths, collections, filesByFolder, expanded, {
-    ranks: new Map(readPreference(folderKey)), compare: order.compare, library, mod
-  });
+function renderTree() {
+  renderExplorer(sideFolders, rootGroup, expanded, library, mod);
   markFolder();
 }
 function locate(tile, event = {}) {
@@ -564,11 +515,8 @@ function locate(tile, event = {}) {
   if (width <= narrow) showSidebar(false);
   select(tile, event);
   const edge = panelEdge(), scale = zoom / 100;
-  const view = camera();
   if (tile.w * scale > width - edge - 32 || (tile.h + captionHeight) * scale > height - 32) fit([tile]);
-  else if (tile.x * scale < view.left + edge || tile.y * scale < view.top ||
-      (tile.x + tile.w) * scale > view.left + width || bottom(tile) * scale > view.top + height)
-    centerOn(tile, scale);
+  else tile.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 const moveType = 'application/x-canvas-move';
 sideFolders.ondragstart = event => {
@@ -603,11 +551,11 @@ main.ondragover = main.ondrop = event => {
 };
 function markFolder() {
   emptyTrash.hidden = folder !== trash;
-  const button = !folder ? allAssets : folder === trash ? trashButton : collections.get(folder)?.firstElementChild;
-  if (button?.ariaPressed === 'true') return;
+  const button = !folder ? allAssets : folder === trash ? trashButton : groupOf(folder)?.row?.firstElementChild;
   const previous = $('nav [data-folder][aria-pressed=true]');
+  if (previous === button) return;
   if (previous) previous.ariaPressed = false;
-  if (!button) return; // The active folder may be inside a collapsed branch.
+  if (!button?.isConnected) return;
   button.ariaPressed = true;
   button.scrollIntoView({ block: 'nearest' });
 }
@@ -638,8 +586,9 @@ function openLibrary(root, folders) {
   const foldersIn = paths => new Set(Array.isArray(paths) ? paths.filter(p => known.has(p)) : []);
   expanded = foldersIn(preferences.expanded);
   collapsed = foldersIn(preferences.collapsed);
-  if (toolButtons.some(b => b.id === preferences.tool)) chooseTool(preferences.tool);
-  setPlayback(preferences.stopped === true);
+  if (toolButtons.some(b => b.id === preferences.tool)) chooseTool(preferences.tool, true);
+  stopped = preferences.stopped === true;
+  updatePlayback();
   folder = preferences.folder === trash || known.has(preferences.folder) ? preferences.folder : '';
   if (folder !== trash) expandTo(parentPath(folder));
   showSidebar(main.clientWidth > narrow && preferences.hidden !== true, true);
@@ -662,7 +611,7 @@ async function changeFiles(work, failure, button) {
     return await work();
   } catch (error) {
     if (!failure) throw error;
-    notify(error.status === 409 ? 'Files changed. Check Live sync and try again.' : failure);
+    notify(error.status === 409 ? failure + ' · Files changed. Check Live sync.' : failure);
     return false;
   } finally {
     if (button) button.disabled = false;
@@ -672,97 +621,94 @@ async function changeFiles(work, failure, button) {
   }
 }
 function updatesBlocked() {
-  return document.hidden || drag || filling || presenting || writing;
+  return document.hidden || drag || filling || main.inert || writing;
 }
-const deferred = [];
-let filling = false;
+// Keep the latest revision of each path until a gesture or file operation ends.
+// A reconnect snapshot supersedes all pending deltas.
+let deferred, filling;
 function resumeUpdates() {
   queueMicrotask(() => {
     if (updatesBlocked()) return;
-    while (deferred.length && !filling) {
-      const batch = deferred.shift();
-      if (batch.changes) batch.assets = [...batch.changes.values()];
+    if (deferred) {
+      const batch = deferred;
+      deferred = null;
       updateLibrary(batch);
     }
     if (measured.size && !stage) applyMeasurements();
   });
 }
 events.onmessage = ({ data }) => {
-  const batch = JSON.parse(data);
-  if (!updatesBlocked()) return updateLibrary(batch);
-  // Coalesce deltas during long gestures, presentations and background sessions.
-  if (batch.root) deferred.length = 0;
-  let last = deferred.at(-1);
-  if (!last || last.remaining) deferred.push(last = { changes: new Map() });
-  const { assets, ...metadata } = batch;
-  Object.assign(last, metadata);
-  for (const asset of assets) last.changes.set(asset.path, asset);
+  const { assets, ...metadata } = JSON.parse(data);
+  if (metadata.root || !deferred) deferred = { changes: new Map() };
+  // Live edits must stay atomic even when they arrive during the initial fill.
+  if (deferred.remaining) deferred.remaining = false;
+  Object.assign(deferred, metadata);
+  for (const asset of assets) deferred.changes.set(asset.path, asset);
+  resumeUpdates();
 };
-function updateLibrary({ assets, root, folders, deleted, trashRevision, remaining }) {
-  // Yield the first paint before building offscreen captions. Keep subsequent SSE
-  // messages ordered and restore existing cameras against a complete layout.
-  if (fresh && !(root && tiles.size) && !free && !location.hash && assets.length > 192 &&
-      (remaining || tiles.size < 96 && assets.every(a => a.url && !tiles.has(a.path)))) {
-    if (!remaining) assets.sort((a,b) => order.compare(a.path,b.path));
-    const tail = assets.splice(tiles.size ? 192 : 48);
-    deferred.unshift({ assets:tail, remaining:true });
-    filling = true;
-    requestAnimationFrame(() => setTimeout(() => { filling = false; resumeUpdates(); }, 0));
+function updateLibrary({ changes, root, folders, deleted, trashRevision, remaining }) {
+  if (root) for (const path of tiles.keys()) if (!changes.has(path)) changes.set(path, { path });
+  // Yield the first paint before building offscreen captions. Never split a
+  // reconnect, a live edit or the restoration of an existing camera.
+  if (changes.size > 192 && fresh && !free && !location.hash && !(root && tiles.size) &&
+      (remaining || tiles.size < 96 && changes.values().every(a => a.url && !tiles.has(a.path)))) {
+    if (!remaining) changes = new Map([...changes].sort(([a], [b]) => order.compare(a, b)));
+    const page = new Map(changes.entries().take(tiles.size ? 192 : 48));
+    for (const path of page.keys()) changes.delete(path);
+    deferred = { changes, remaining: true };
+    changes = page;
+    filling = requestAnimationFrame(() => setTimeout(() => {
+      filling = null;
+      resumeUpdates();
+    }, 0));
   }
   const initial = root && root !== library;
   const view = initial && openLibrary(root, folders);
-  if (root && tiles.size) {
-    const paths = new Set(assets.map(asset => asset.path));
-    for (const path of tiles.keys()) if (!paths.has(path)) assets.push({ path });
-  }
-  let added = false;
+  const added = [];
   let removed = false;
-  let orderChanged = false;
-  // Same-directory renames preserve inode, timestamp and length. Never infer from the name alone.
-  if (!initial && !pendingSelection && assets.some(a => !a.url)) {
-    const key = asset => {
-      if (!asset.url.includes('?v=')) return null;
-      const [dev, ino, modified,, size] = asset.url.split('?v=')[1].split('-');
-      return ino === '0' ? null : [dev, ino, modified, size, asset.format, folderOf(asset.path)].join(':');
-    };
-    const addedPaths = new Map();
-    for (const asset of assets) if (asset.url && !tiles.has(asset.path) && folderOf(asset.path) !== trash) {
-      const id = key(asset);
-      if (id) addedPaths.set(id, addedPaths.has(id) ? null : asset.path);
-    }
+  // Only pair an unambiguous removal and addition in the same directory.
+  if (!initial && !pendingSelection && changes.values().some(a => !a.url)) {
+    const pairs = Map.groupBy(changes.values(), change => {
+      const { path } = change;
+      if (folderOf(path) === trash || (change.url && tiles.has(path))) return;
+      const asset = change.url ? change : tiles.get(path)?.asset;
+      const revision = asset?.url.split('?v=')[1];
+      if (!revision) return;
+      const [dev, ino, modified,, size] = revision.split('-');
+      if (ino !== '0') return [dev, ino, modified, size, asset.format, folderOf(path)].join(':');
+    });
     const renames = new Map();
-    for (const { path, url } of assets) {
-      const old = !url && tiles.get(path);
-      if (!old) continue;
-      const next = addedPaths.get(key(old.asset));
-      if (!next) continue;
-      renames.set(path, next);
+    for (const [id, pair] of pairs) {
+      if (!id || pair.length !== 2) continue;
+      const [a, b] = pair;
+      if (a.url && !b.url) renames.set(b.path, a.path);
+      if (b.url && !a.url) renames.set(a.path, b.path);
     }
     followPaths(renames);
   }
+  const orderSize = ranks.size;
   let refilter = false;
-  const changedNotes = [];
-  for (const asset of assets) {
+  let linksChanged = false, notesChanged = false;
+  for (const asset of changes.values()) {
     const current = tiles.get(asset.path);
-    if (!asset.url) {
-      if (!current) continue;
-      stills.delete(current.asset);
-      renderer.forget(current.art);
+    if (current?.asset.url === asset.url) continue;
+    if (current) {
+      if (asset.url) renderer.invalidate(current, true);
       measured.delete(current);
       clearTimeout(current.historyTimer);
+    }
+    if (!asset.url) {
+      // An inactive folder won't be filtered again until it opens.
+      groupOf(current.folder).items = null;
+      renderer.forget(current.art, true);
       current.remove();
       tiles.delete(asset.path);
-      if (ranks.delete(asset.path)) orderChanged = true;
+      ranks.delete(asset.path);
       removed = true;
       continue;
     }
-    if (current?.asset.url === asset.url) continue;
-    if (current) {
-      stills.delete(current.asset);
-      measured.delete(current);
-      current.art.failed = null;
-    } else added = true;
     const tile = current ?? createTile(asset);
+    if (!current) added.push(tile);
     if (!current || tile.asset?.title !== asset.title || tile.classList.contains('invalid')) {
       tile.key = null;
       tile.label.textContent = asset.title;
@@ -771,13 +717,26 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, remainin
     }
     tile.asset = asset;
     if (isNote(tile) && tile.folder !== trash) {
-      const wasLinked = tile.note?.links.some(targetOf);
-      tile.note = { ...readNote(asset.excerpt), partial: asset.partial, original: asset.partial ? undefined : asset.excerpt };
-      if (asset.partial && !tile.note.header && asset.excerpt.startsWith('Status: ')) {
-        completeNote(tile).then(() => { indexNotes(); filter(); }).catch(() => notify('Note unavailable'));
+      const previous = tile.note;
+      const note = tile.note = readNote(asset.excerpt);
+      if (asset.partial) note.partial = true;
+      else note.original = asset.excerpt;
+      // Editing the body leaves resolved selectors and measured bounds intact.
+      if (previous && note.header === previous.header) {
+        note.links = previous.links;
+        for (const link of note.links) {
+          const target = targetOf(link);
+          if (target && onscreen.has(target.art)) updatePins(target);
+        }
+      } else linksChanged = true;
+      if (asset.partial && !note.header && asset.excerpt.startsWith('Status: ')) {
+        completeNote(tile).then(() => {
+          indexNotes();
+          filter();
+        }).catch(() => notify('Note unavailable'));
       }
-      if (wasLinked !== tile.note.links.some(targetOf)) refilter = true;
-      changedNotes.push(tile);
+      if (previous?.links.some(targetOf) !== note.links.some(targetOf)) refilter = true;
+      notesChanged = true;
     }
     if (tile === selected) {
       formats.hidePopover();
@@ -785,20 +744,17 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, remainin
     }
     if (current) {
       resetIssues(tile);
-      for (const { link } of tile.anchors || []) {
+      for (const { link } of anchors.get(tile) ?? []) {
         delete link.rect;
         delete link.recovered;
         if (link.target || link.region) link.missing = true;
       }
     }
-    if (onscreen.has(tile.art)) {
-      syncArt(tile.art, true);
-      if (current) renderer.schedule();
-    }
+    if (onscreen.has(tile.art)) renderer.schedule();
     if (tile.flags.track && tile.folder !== trash && !isNote(tile)) captureLater(tile);
   }
   if (removed) $('#context').hidePopover();
-  if (orderChanged) savePreference(keysFor().order, ranks);
+  if (ranks.size !== orderSize) savePreference(keysFor().order, ranks);
   if (deleted && deletedFolders.dataset.revision !== trashRevision) {
     deletedFolders.dataset.revision = trashRevision;
     deletedFolders.replaceChildren(
@@ -808,57 +764,48 @@ function updateLibrary({ assets, root, folders, deleted, trashRevision, remainin
         button.key = normalize(original);
         button.append($('#collection').content.querySelector('svg').cloneNode(true), label, 'Restore');
         button.title = button.ariaLabel = 'Restore folder · ' + original;
-        button.onclick = () => changeFolderTrash(path, button);
+        button.value = path;
         return button;
       })
     );
   }
-  if (stage?.items?.some(t => !t.isConnected || (t.originTile && !t.originTile.isConnected))) setView();
-  if (added || removed || folders) {
+  if (stage?.items?.some(tile => !tile.isConnected || tile.originTile?.isConnected === false)) setView();
+  if (added.length || removed || folders) {
     updateFolders(added, folders);
-    if (folder && folder !== trash && !collections.has(folder)) openFolder('');
+    if (!groupOf(folder)) openFolder('');
     else filter();
   } else if (refilter) filter();
-  if (comments.length || changedNotes.length) {
-    if (removed || added || folders) indexNotes();
-    else if (changedNotes.length) indexNotes(changedNotes);
-  }
+  if (linksChanged || (added.length || removed) && (comments.length || anchors.size)) indexNotes();
+  else if (notesChanged || folders || removed) renderReview();
   if (initial) {
-    const active = view?.active;
-    if (!location.hash && active && tiles.has(active) && !tiles.get(active).hidden) select(tiles.get(active));
+    const active = tiles.get(view?.active);
+    if (!location.hash && active && !active.hidden) select(active);
     restoreView(view);
     openLink();
   }
-  if (pendingSelection) selectPaths(pendingSelection);
+  if (pendingSelection) selectPaths(pendingSelection.paths, pendingSelection.reveal);
 }
 
 function selectionInOrder() {
   return [...selectionSet].sort((a, b) => a.index - b.index);
 }
 
-function selectPaths(paths) {
-  const next = new Set();
-  pendingSelection = null;
-  for (const path of paths) {
-    const tile = tiles.get(path);
-    if (!tile) pendingSelection = paths;
-    else if (!tile.hidden) next.add(tile);
-  }
+// Keep a single pending request until Live Sync supplies its last file.
+function selectPaths(paths, reveal = false) {
+  const items = paths.map(path => tiles.get(path));
+  pendingSelection = items.includes(undefined) ? { paths, reveal } : null;
+  const next = new Set(items.filter(tile => tile && !tile.hidden));
   if (!next.size) return;
   anchor = next.values().next().value;
   updateSelection(next, anchor);
-  if (anchor.title !== revealNote) return;
-  revealNote = null;
-  anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  const left = anchor.getBoundingClientRect().left;
-  if (left < panelEdge()) viewport.scrollBy(left - panelEdge() - gap, 0);
+  if (reveal) anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-function select(tile, { ctrlKey, metaKey, shiftKey } = {}) {
+function select(tile, event = {}) {
   pendingSelection = null;
   const extend = tile && !stage;
-  const next = new Set(extend && (ctrlKey || metaKey) ? selectionSet : null);
-  if (extend && shiftKey && anchor) {
+  const next = new Set(extend && (event.ctrlKey || event.metaKey) ? selectionSet : null);
+  if (extend && event.shiftKey && anchor) {
     const first = Math.min(anchor.index, tile.index), last = Math.max(anchor.index, tile.index);
     for (let i = first; i <= last; i++) next.add(visible[i]);
   } else {
@@ -892,52 +839,39 @@ function followSelection() {
   if (opened) renderTree();
   if (follow && !sidebar.hidden) selected.tree?.scrollIntoView({ block: 'nearest' });
   renderer.schedule();
-  if (library) saveSoon(!opened);
+  if (opened) saveSettings();
+  saveSoon();
 }
 
-function selectionActions() {
-  const count = selectionSet.size;
+function updateSelectionTools() {
+  const count = selectionSet.size, single = count === 1, deleted = folder === trash;
+  const edit = !stage && single && isNote(selected);
+  const back = inFocus();
+  // Stop once both controls can be shown, including during a marquee drag.
   let designs = 0, movable = 0;
   for (const tile of selectionSet) {
     if (!isNote(tile)) designs++;
     if (!tile.flags.position) movable++;
-    if (designs >= 2 && movable >= 3) break;
+    if (designs >= 2 && movable >= 2) break;
   }
-  const deleted = folder === trash;
-  const single = count === 1;
-  return {
-    count, single, deleted,
-    design: !!designs && !deleted,
-    focus: single && (!deleted || !isNote(selected)),
-    compare: stage ? !!stage.items : designs >= 2,
-    arrange: !stage && !deleted && movable >= 2,
-    distribute: movable >= 3,
-    canExport: single && !picks.length && !isNote(selected) && !selected.asset.image
-  };
-}
-
-function updateSelectionTools() {
-  const { count, single, deleted, focus, compare, arrange, canExport } = selectionActions();
   formats.hidePopover();
-  preview.disabled = !focus;
+  preview.disabled = !single || (deleted && isNote(selected));
   selection.disabled = !library;
   copyAI.disabled = copyButton.disabled = !count;
   aiTools.disabled = deleted || (!count && !references.length);
-  formatsButton.disabled = !canExport;
+  formatsButton.disabled = !single || !!picks.length || isNote(selected) || !!selected.asset.image;
   downloadButton.disabled = !count || downloadButton.ariaBusy === 'true';
-  compareButton.hidden = !compare;
-  arrangeButton.hidden = !arrange;
+  compareButton.hidden = stage ? !stage.items : designs < 2;
+  arrangeButton.hidden = !!stage || deleted || movable < 2;
   restore.hidden = !deleted || !count;
   $('#design-link').hidden = !!selected?.revision || deleted;
 
-  const back = inFocus();
-  const edit = !stage && single && isNote(selected);
   preview.ariaLabel = back ? 'Canvas' : edit ? 'Edit note' : stage?.items ? 'Open active design in Focus' : 'Focus';
   preview.title = preview.ariaLabel + (back ? ' (Esc)' : ' (F)');
   preview.ariaKeyShortcuts = back ? 'Escape F' : 'F';
   preview.querySelector('use').setAttribute('href', back ? '#grid' : edit ? '#note-icon' : '#expand');
 
-  noteButton.title = picks.length && tool === 'select' ? 'Add note to selection (N)' : 'Notes (N) · Click a target or drag a region';
+  noteButton.title = picks.length && main.dataset.tool === 'select' ? 'Add note to selection (N)' : 'Notes (N) · Click a target or drag a region';
   const target = picks.length > 1 ? picks.length + ' targets' : picks[0]?.link.target || (picks.length ? 'Region' : '');
   const path = single ? library + selected.title : count ? count + ' files' : library + (folder && folder + '/');
   const label = target ? path + ' · ' + target : path;
@@ -956,14 +890,10 @@ function updateSelectionTools() {
 
 function filter({ reset = false, restore = false } = {}) {
   const query = normalize(search.value.trim());
-  let showDeleted = false;
   if (folder === trash) {
-    for (const button of deletedFolders.children) {
-      button.hidden = !button.key.includes(query);
-      if (!button.hidden) showDeleted = true;
-    }
+    for (const button of deletedFolders.children) button.hidden = !button.key.includes(query);
   }
-  deletedFolders.hidden = !showDeleted;
+  deletedFolders.hidden = folder !== trash || !deletedFolders.querySelector('button:not([hidden])');
   const status = ['#approved', '#favorite'].includes(query) && query.slice(1);
   const matches = tile => {
     if (tile.note?.links.some(targetOf)) return false;
@@ -972,32 +902,20 @@ function filter({ reset = false, restore = false } = {}) {
     tile.key ??= normalize(tile.asset.title + ' ' + tile.title);
     return tile.key.includes(query);
   };
-  const byPath = new Map(groups.map(group => [group.path, group]));
   const previousTiles = visible;
-  const paths = folder ? [folder] : ['', ...collections.keys()];
   const rank = tile => ranks.get(tile.title) ?? Infinity;
   groups = [];
   visible = [];
   let designs = 0;
-  // Walk in explorer order. A hidden branch contributes to its parent's count only.
-  for (const path of paths) {
-    const parent = !folder && parentPath(path);
-    const ancestor = parent && byPath.get(parent);
-    const hidden = ancestor && (ancestor.hidden || ancestor.closed);
-    const closed = !free && !folder && !query && collapsed.has(path);
-    const group = byPath.get(path) ?? { path };
-    const items = [];
-    let count = 0;
-    for (const tile of filesByFolder.get(path) ?? []) {
-      if (!matches(tile)) continue;
-      count++;
-      if (!hidden && !closed) items.push(tile);
-    }
+  // Collapsed branches still contribute to their parent's count.
+  function visit(group, hidden = false) {
+    const closed = !folder && !free && !query && collapsed.has(group.path);
+    const matchesHere = group.files.filter(matches);
+    const items = hidden || closed ? [] : matchesHere;
     if (ranks.size) items.sort((a, b) => rank(a) - rank(b));
     if (group.items?.length !== items.length || items.some((tile, i) => tile !== group.items[i])) group.coords = null;
-    Object.assign(group, { items, count, closed, hidden });
-    byPath.set(path, group);
-    groups.push(group);
+    Object.assign(group, { items, closed, count: matchesHere.length });
+    if (!hidden) groups.push(group);
     for (const tile of items) {
       if (!isNote(tile)) designs++;
       if (tile.hidden || restore) restoreSize(tile);
@@ -1008,16 +926,16 @@ function filter({ reset = false, restore = false } = {}) {
       tile.index = visible.length;
       visible.push(tile);
     }
+    if (!folder) for (const child of group.children) {
+      visit(child, hidden || closed);
+      if (group !== rootGroup) group.count += child.count;
+    }
   }
-  if (!folder) for (let i = groups.length - 1; i >= 0; i--) {
-    const group = groups[i], parent = parentPath(group.path);
-    if (parent && byPath.has(parent)) byPath.get(parent).count += group.count;
-  }
-  groups = groups.filter(group => group.count && !group.hidden);
+  visit(groupOf(folder));
+  groups = groups.filter(group => group.count);
   for (const tile of previousTiles) {
     if (visible[tile.index] === tile || !tile.isConnected) continue;
     tile.hidden = true;
-    tile.group = null;
     renderer.forget(tile.art);
   }
   if (!free && !folder) renderSections(sections, groups, !!query, folderLabel);
@@ -1033,7 +951,7 @@ function filter({ reset = false, restore = false } = {}) {
     if (!anchor?.isConnected || anchor.hidden) anchor = selected;
   }
   $('#stepper').hidden = designs < 2;
-  $('#empty').hidden = !!groups.length || showDeleted;
+  $('#empty').hidden = !!groups.length || !deletedFolders.hidden;
   if (!$('#empty').hidden) showEmptyState(query);
 }
 
@@ -1056,14 +974,12 @@ function showEmptyState(query) {
 // Keep the same live documents while changing each preview's actual CSS viewport.
 function setTileSize(tile, w, h, scale = tile.scale ?? 1) {
   if (tile.w === w && tile.h === h && tile.scale === scale) return;
-  if (tile.w != null && tile.art && !stage) {
-    stills.delete(tile.asset);
-    tile.art.failed = null;
-    tile.art.querySelector('canvas')?.remove();
-    renderer.cancel(tile.art);
+  if (tile.w != null && !stage) {
+    renderer.invalidate(tile);
     if (onscreen.has(tile.art) && !drag) renderer.schedule();
   }
-  if (tile.group) tile.group.coords = null;
+  const group = groupOf(tile.folder);
+  if (group) group.coords = null;
   tile.w = w;
   tile.h = h;
   tile.scale = scale;
@@ -1072,23 +988,27 @@ function setTileSize(tile, w, h, scale = tile.scale ?? 1) {
   tile.style.setProperty('--visual', scale);
   tile.dataset.size = Math.round(w / scale) + ' × ' + Math.round(h / scale) + ' · ' + Math.round(scale * 100) + '%';
 }
-function restoreSize(tile) {
+function restoreSize(tile, constrainGrowth = false) {
   const size = sizes.get(sizeKey(tile.title, folder)) ?? sizes.get(tile.title);
   tile.manual = !!size?.length;
-  const initial = tile.asset.format === 'html' ? [360, 216, 0.75] : defaultSize;
-  const [w, h, scale = 1] = tile.manual ? size : (tile.natural ?? initial);
-  // Fit automatic previews in a narrow column without changing their CSS viewport.
-  const fit = tile.manual || free || !width ? 1 : Math.min(1, Math.max(minWidth, width - gap * 2) / w);
-  if (fit === 1) setTileSize(tile, w, h, scale);
-  else fitPreview(tile, w, h, scale, fit);
+  const html = tile.asset.format === 'html';
+  const initial = html ? [360, 216, 0.75] : defaultSize;
+  const [w, h, scale = 1] = tile.manual ? size : tile.natural ?? initial;
+  if (tile.manual) return setTileSize(tile, w, h, scale);
+  // Fit automatic previews without changing their CSS viewport. In Free, only
+  // constrain a growing design when the new bounds would touch a neighbour.
+  let fit = 1;
+  if (!free && width) fit = Math.min(1, Math.max(minWidth, width - gap * 2) / w);
+  if (constrainGrowth && free && !tile.hidden && positions.has(tile.title) && (w > tile.w || h > tile.h)) {
+    const box = { x: tile.x, y: tile.y, w, h };
+    if (visible.some(t => t !== tile && overlaps(box, t))) fit = Math.min(tile.w / w, tile.h / h);
+  }
+  if (fit === 1) return setTileSize(tile, w, h, scale);
+  setTileSize(tile, ...previewSize(w, h, html, fit, scale));
 }
-function fitPreview(tile, w, h, scale, fit) {
-  setTileSize(tile, Math.max(minWidth, Math.ceil(w * fit)), Math.max(minHeight, Math.ceil(h * fit)),
-    tile.asset.format === 'html' ? scale * fit : scale);
-}
-function previewSize(w, h, html = false) {
-  const scale = Math.min(1, 520 / w, html ? 1 : 560 / h);
-  return [Math.max(minWidth, Math.ceil(w * scale)), Math.max(minHeight, Math.ceil(h * scale)), html ? scale : 1];
+function previewSize(w, h, html = false, fit, scale = 1) {
+  fit ??= Math.min(1, 520 / w, html ? 1 : 560 / h);
+  return [Math.max(minWidth, Math.ceil(w * fit)), Math.max(minHeight, Math.ceil(h * fit)), html ? scale * fit : scale];
 }
 
 function measurePreview(tile, [w, h], message) {
@@ -1111,24 +1031,15 @@ function measurePreview(tile, [w, h], message) {
   const next = previewSize(w, h, html);
   if (tile.natural?.every((n, i) => n === next[i])) return;
   tile.natural = next;
-  if (!autoFrame) autoFrame = requestAnimationFrame(applyMeasurements);
+  if (!measured.size) requestAnimationFrame(applyMeasurements);
   measured.set(tile, html && !message.recheck && w !== Math.round(tile.w / tile.scale));
 }
-let autoFrame;
 const measured = new Map();
 function applyMeasurements() {
-  cancelAnimationFrame(autoFrame);
-  autoFrame = null;
   if (!measured.size || drag || stage) return;
   for (const [tile, recheck] of measured) {
     if (!tile.isConnected || !tile.natural || tile.manual || tile.flags.size) continue;
-    const [w, h, scale] = tile.natural;
-    // Preserve Free positions if growth would collide with another design.
-    const grows = w > tile.w || h > tile.h;
-    const box = { x: tile.x, y: tile.y, w, h };
-    if (grows && free && !tile.hidden && positions.has(tile.title) && visible.some(t => t !== tile && overlaps(box, t)))
-      fitPreview(tile, w, h, scale, Math.min(tile.w / w, tile.h / h));
-    else restoreSize(tile);
+    restoreSize(tile, true);
     const frame = tile.art.firstElementChild;
     if (recheck && frame?.contentWindow) {
       frame.checking = true;
@@ -1188,7 +1099,7 @@ function followPaths(moves, directory = false) {
   if (folderOf(first) === trash || folderOf(destination) === trash) return;
 
   if ([...selectionSet].some(tile => renamed(tile.title) !== tile.title))
-    pendingSelection = Array.from(selectionSet, tile => renamed(tile.title));
+    pendingSelection = { paths: Array.from(selectionSet, tile => renamed(tile.title)) };
   const scopes = new Set(['']);
   if (directory) {
     expanded = new Set([...expanded].map(renamed));
@@ -1209,7 +1120,7 @@ function followPaths(moves, directory = false) {
     if (active) [positions, ranks] = [points, order];
   }
   folder = renamed(folder);
-  if (directory) saveSoon();
+  if (directory) saveSettings();
 }
 
 function replay(forward = false) {
@@ -1218,7 +1129,7 @@ function replay(forward = false) {
   return changeFiles(async () => {
     await replayOperation(forward);
     notify(forward ? 'Redone' : 'Undone');
-  }, 'History stopped · File or workspace changed. Check Live sync.');
+  }, 'History stopped · Check the file or workspace');
 }
 // Record only the first and last values touched by a synchronous edit, including
 // automatic collision corrections. Pointer moves never enter the journal.
@@ -1252,7 +1163,7 @@ function editLayout(edit, { files, reconcile = false } = {}) {
   function save() {
     if (points.size) savePreference(keysFor().positions, positions);
     if (dimensions.size) savePreference(sizesKey, sizes);
-    remember(true);
+    remember();
   }
   function apply(forward) {
     if (folder !== scope || search.value) openFolder(scope);
@@ -1389,9 +1300,7 @@ function layoutGrouped(available) {
       }
       Object.assign(group, { top, scope: folder, width: available, right: 0, bottom: y });
       group.coords.forEach(([x, dy], i) => {
-        const tile = items[i];
-        tile.group = group;
-        place(tile, x, y + dy, group);
+        place(items[i], x, y + dy, group);
       });
     }
     extent.right = Math.max(extent.right, group.right);
@@ -1399,7 +1308,7 @@ function layoutGrouped(available) {
   }
 }
 
-function layout(reconcile = false) {
+function layout(reconcile = false, view) {
   if (stage?.items) return layoutView();
   if (!free && drag?.axis) return;
   if (layoutButton.ariaPressed !== String(!free)) {
@@ -1413,7 +1322,7 @@ function layout(reconcile = false) {
   const available = Math.max(minWidth, width - panelEdge() - gap * 2);
   if (free) layoutFree(available, reconcile);
   else layoutGrouped(available);
-  sizeCanvas();
+  sizeCanvas(view);
 }
 
 sections.onclick = ({ target }) => {
@@ -1432,14 +1341,14 @@ function commitSize(tile, auto = false) {
     if (auto) {
       tile.natural = tile.measuredURL = null;
       restoreSize(tile);
-      if (onscreen.has(tile.art)) syncArt(tile.art, true);
+      renderer.invalidate(tile, true);
     } else tile.manual = true;
     if (free && !tile.flags.position && positions.has(title) && !tile.hidden) {
       const { dx, dy } = settle([tile], visible.filter(t => t !== tile));
       if (dx || dy) setGeometry(positions, title, [x + dx, y + dy]);
     }
   }, { reconcile: tile.flags.position });
-  if (tile.anchors?.length) refreshPins(tile);
+  if (anchors.has(tile)) refreshPins(tile);
   if (x !== tile.x || y !== tile.y) viewport.scrollBy((tile.x - x) * zoom / 100, (tile.y - y) * zoom / 100);
   renderer.schedule();
 }
@@ -1476,10 +1385,10 @@ function snapToNeighbors(box, axis) {
   drawGuides(match.guides);
   return match;
 }
-function sizeCanvas(extending = false) {
+function sizeCanvas(requested, extending = false) {
+  const view = requested ?? camera();
   const w = stage?.size?.w ?? extent.right;
   const h = stage?.size?.h ?? extent.bottom;
-  const view = camera();
   // A drag can outgrow the board. Folding a section must also preserve the camera.
   const scale = zoom / 100;
   const x = width + Math.ceil(Math.max(stage ? 0 : -extent.left * scale, extending ? -view.left : 0));
@@ -1489,53 +1398,59 @@ function sizeCanvas(extending = false) {
   // Keep the extra viewport fluid so a resize cannot clamp the camera before ResizeObserver runs.
   canvas.style.width = 'calc(100% + ' + (x + right) + 'px)';
   canvas.style.height = 'calc(100% + ' + (y + bottom) + 'px)';
-  if (x !== originX || y !== originY) {
-    originX = x;
-    originY = y;
-    gallery.style.setProperty('--view-width', x + 'px');
-    gallery.style.setProperty('--view-height', y + 'px');
-    viewport.scrollTo(originX + view.left, originY + view.top);
-  }
+  if (!requested && x === originX && y === originY) return;
+  if (x !== originX) gallery.style.left = x + 'px';
+  if (y !== originY) gallery.style.top = y + 'px';
+  originX = x;
+  originY = y;
+  viewport.scrollTo(x + view.left, y + view.top);
 }
 
 function camera() {
   return { left: viewport.scrollLeft - originX, top: viewport.scrollTop - originY, zoom };
 }
-let saveTimer, settingsPending = false;
-function remember(viewOnly = false) {
+let saveTimer;
+function remember() {
   clearTimeout(saveTimer);
   if (!library) return;
   const view = { ...(searchView ?? stage?.board.camera ?? camera()), free };
   if (selected && !selected.revision && !searchView && folder !== trash) view.active = selected.title;
   savePreference(keysFor().view, view);
-  if (viewOnly === true && !settingsPending) return;
-  settingsPending = false;
+}
+
+function saveSettings() {
+  if (!library) return;
   savePreference(studioKey, {
     folder, stopped, expanded: [...expanded], collapsed: [...collapsed],
     pins: pins.ariaPressed === 'true',
     comparison: compareMode.value,
-    tool: stage?.board.tool ?? tool,
+    tool: stage?.board.tool ?? main.dataset.tool,
     hidden: stage?.board.hidden ?? sidebar.hidden,
     background: $('input[name=background]:checked').value
   });
 }
-function saveSoon(viewOnly = false) {
-  if (!viewOnly) settingsPending = true;
+function saveSoon() {
+  if (!library || stage || searchView) return;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(remember, 180, viewOnly);
+  saveTimer = setTimeout(remember, 180);
 }
 viewport.onscroll = () => {
   if (!stage && onscreen.size) renderer.navigate();
-  if (!stage && !searchView) saveSoon(true);
+  saveSoon();
 };
-window.addEventListener('pagehide', () => { remember(); renderer.suspend(); clipboard.connect(); });
+window.addEventListener('pagehide', () => {
+  remember();
+  saveSettings();
+  renderer.suspend();
+  clipboard.connect();
+});
 window.addEventListener('pageshow', e => {
   if (!e.persisted) return;
   clipboard.connect(storageId);
   renderer.schedule();
 });
 
-backgrounds.onchange = remember;
+backgrounds.onchange = saveSettings;
 backgrounds.onclick = event => {
   if (event.target.matches('input')) backgrounds.hidePopover();
 };
@@ -1547,7 +1462,7 @@ for (const [panel, trigger] of [[backgrounds, $('#background')], [formats, forma
 history.scrollRestoration = 'manual';
 
 function resize() {
-  if (presenting) return;
+  if (main.inert) return;
   const w = viewport.clientWidth, h = viewport.clientHeight;
   if (w === width && h === height) return;
   const rewrap = !free && w !== width;
@@ -1563,9 +1478,8 @@ function resize() {
   if (stage) return layoutView();
   if (rewrap) {
     if (refit) for (const tile of visible) if (!tile.manual && !tile.flags.size) restoreSize(tile);
-    layout();
-  } else sizeCanvas();
-  viewport.scrollTo(originX + view.left, originY + view.top);
+    layout(false, view);
+  } else sizeCanvas(view);
 }
 new ResizeObserver(resize).observe(viewport);
 
@@ -1587,14 +1501,13 @@ function applyView(view, smooth = false) {
   $('#zoom-reset').textContent = Number(zoom.toFixed(zoom < 10 ? 2 : 0)) + '%';
   $('#zoom-out').disabled = zoom <= 0.01;
   $('#zoom-in').disabled = zoom >= 400;
-  sizeCanvas();
-  viewport.scrollTo(originX + view.left, originY + view.top);
+  sizeCanvas(view);
   if (before) {
     const { left, top } = camera();
     const from = 'translate(' + (left - before.left) + 'px,' + (top - before.top) + 'px) scale(' + before.zoom / 100 + ')';
     zoomAnimation = animate(gallery, [{ transform: from }, { transform: gallery.style.transform }], 135);
   }
-  if (!stage && !searchView) saveSoon(true);
+  saveSoon();
 }
 
 function zoomTo(value, x = (width + panelEdge()) / 2, y = height / 2, smooth = true) {
@@ -1612,17 +1525,14 @@ function fit(items) {
   if (!visible.length) return;
   if (selected?.revision) items = [selected.originTile];
   setView();
-  const box = bounds(items);
-  const scale = Math.min(4, (width - panelEdge() - 64) / box.w, (height - 48) / (box.h + captionHeight));
-  centerOn(box, Math.max(0.0001, scale), true);
-}
-
-function centerOn({ x, y, w, h }, scale, smooth = false) {
+  const { x, y, w, h } = bounds(items);
+  const edge = panelEdge();
+  const scale = Math.max(0.0001, Math.min(4, (width - edge - 64) / w, (height - 48) / (h + captionHeight)));
   applyView({
-    left: (x + w / 2) * scale - (width + panelEdge()) / 2,
+    left: (x + w / 2) * scale - (width + edge) / 2,
     top: (y + (h + captionHeight) / 2) * scale - height / 2,
     zoom: scale * 100
-  }, smooth);
+  }, true);
 }
 $('#zoom-out').onclick = () => zoomBy(-1);
 $('#zoom-in').onclick = () => zoomBy(1);
@@ -1660,7 +1570,7 @@ viewport.onwheel = event => {
   }
   // Inspecting a design redirects scrolling even before selecting it.
   const tile = target.closest('.art')?.parentElement;
-  const scroll = stage && tool !== 'cursor' ? target.closest('.tile') ?? selected
+  const scroll = stage && main.dataset.tool !== 'cursor' ? target.closest('.tile') ?? selected
     : picking() && tile?.asset.format === 'html' && frameWindow(tile) && tile;
   if (scroll) {
     event.preventDefault();
@@ -1692,6 +1602,7 @@ function reorderFolder(row, { label, after }) {
   const next = new Map(paths.map((path, i) => [path, i]));
   function apply(forward) {
     savePreference(folderKey, forward ? next : previous);
+    orderFolders();
     renderTree();
     if (!folder) refreshOrder();
   }
@@ -1749,9 +1660,12 @@ function selectArea(x, y) {
   updateSelection(next, box.current);
 }
 
-function clearTarget() {
-  drag.target?.label.classList.remove('destination', 'insert-before', 'insert-after');
-  drag.target = null;
+function highlightTarget(target) {
+  const previous = drag.target;
+  if (target?.label === previous?.label && target?.after === previous?.after) return;
+  previous?.label.classList.remove('destination', 'insert-before', 'insert-after');
+  drag.target = target;
+  if (target) target.label.classList.add(drag.collection ? (target.after ? 'insert-after' : 'insert-before') : 'destination');
 }
 
 function overCanvas(x, y) {
@@ -1888,18 +1802,14 @@ function dragFrame(time) {
       const { scrollLeft, scrollTop } = viewport;
       if (moving && (scrollLeft + dx < gap || scrollTop + dy < gap ||
           scrollLeft + dx > viewport.scrollWidth - width - gap ||
-          scrollTop + dy > viewport.scrollHeight - height - gap)) sizeCanvas(true);
+          scrollTop + dy > viewport.scrollHeight - height - gap)) sizeCanvas(camera(), true);
       viewport.scrollBy(dx, dy);
       if (viewport.scrollLeft !== scrollLeft || viewport.scrollTop !== scrollTop) scheduleDrag();
     }
   }
   if (drag.box) return selectArea(x, y);
   const target = targetAt(x, y);
-  if (target?.label !== drag.target?.label || target?.after !== drag.target?.after) {
-    clearTarget();
-    drag.target = target;
-    target?.label.classList.add(collection ? (target.after ? 'insert-after' : 'insert-before') : 'destination');
-  }
+  highlightTarget(target);
   if (moving) {
     const overFolder = side || !!target;
     viewport.classList.toggle('over-folder', overFolder);
@@ -1943,7 +1853,7 @@ function finishDrag(event) {
   if (placed) dragPlacement(x, y, true);
   if (moving) for (const item of moving) item.style.translate = '';
   if ((moving && !placed) || (box && moved && !event)) applyView(view);
-  clearTarget();
+  highlightTarget();
   collection?.classList.remove('moving');
   ghost.hidden = true;
   drawGuides([]);
@@ -1996,26 +1906,22 @@ viewport.onpointerdown = event => {
   const { target } = event;
   const touch = event.pointerType === 'touch';
   const subject = target.closest('.tile');
-  if (tool === 'note' && !isHand() && !subject && !stage) {
+  if (main.dataset.tool === 'note' && !isHand() && !subject && !stage) {
     select(null);
     return openNote(undefined, event);
   }
-  if (stage?.capture && subject) return select(subject);
+  if (stage?.paused && subject) return select(subject);
   if (subject && picking() && !isNote(subject)) {
     event.preventDefault();
     if (!subject.art.contains(target)) {
       clearReference();
       select(subject, event);
-      if (tool === 'note' && selected) openNote(undefined, event);
+      if (main.dataset.tool === 'note' && selected) openNote(undefined, event);
       return;
     }
     viewport.focus({ preventScroll: true });
     if (selected !== subject || selectionSet.size > 1) select(subject);
-    renderer.prioritize(subject);
-    if ((!stopped || stage) && !subject.asset.image && !frameWindow(subject)) {
-      renderer.active.add(subject.art);
-      syncArt(subject.art);
-    }
+    renderer.prioritize(subject, true);
     if (!extendsSelection(event)) clearReference();
     const region = point(event);
     const swipe = touch && subject.asset.format === 'html' && frameWindow(subject);
@@ -2125,7 +2031,7 @@ function setView(tile, items) {
   if (!tile && !stage) return;
   if (drag) finishDrag();
   const previous = stage;
-  const board = previous?.board ?? { camera: camera(), tool, hidden: sidebar.hidden };
+  const board = previous?.board ?? { camera: camera(), tool: main.dataset.tool, hidden: sidebar.hidden };
   const original = previous?.items && endComparison(previous);
   stage = tile ? { board, items } : null;
   if (items) {
@@ -2135,6 +2041,8 @@ function setView(tile, items) {
     if (compareMode.selectedOptions[0].hidden || origin) compareMode.value = 'Side by side';
     stage.origin = origin;
     stage.widths = new Map();
+    stage.page = [];
+    stage.paused = false;
     stage.readings = new Map(items.map(t => [t, t.reading]));
     if (syncScroll.ariaPressed === 'true') syncReading(tile, items);
     if (items.length > 12) notify('Showing up to 12 designs per page · Use arrows to continue');
@@ -2145,7 +2053,7 @@ function setView(tile, items) {
   compareButton.ariaPressed = !!items;
   compareButton.title = compareButton.ariaLabel = items ? 'Exit Compare (C)' : 'Compare selected designs (C)';
   updatePlayback();
-  chooseTool(tile ? (items ? 'select' : 'cursor') : board.tool);
+  chooseTool(tile ? (items ? 'select' : 'cursor') : board.tool, true);
   if (tile) select(tile);
   else if (original) {
     updateSelection(new Set(original), selected);
@@ -2154,8 +2062,9 @@ function setView(tile, items) {
   if (previous?.origin || stage?.origin) indexNotes();
   if (!inFocus()) designLink();
   resize();
-  if (tile) layoutView();
-  else {
+  if (tile) {
+    if (!stage.size) layoutView();
+  } else {
     if (!free) layout();
     applyView(board.camera);
     renderer.refresh();
@@ -2220,20 +2129,18 @@ $('#prev').onclick = () => move('Left');
 $('#next').onclick = () => move('Right');
 function toggleCompare() {
   if (stage?.items) return setView();
-  if (!selectionActions().compare) return notify('Select at least two designs');
-  setView(selected, selectionInOrder().filter(t => !isNote(t)));
+  if (compareButton.hidden) return notify('Select at least two designs');
+  setView(selected, selectionInOrder().filter(isDesign));
 }
 function endComparison(comparison) {
-  comparison.capture?.abort();
   gallery.classList.remove('overlay');
   delete gallery.dataset.mode;
   for (const tile of comparison.items) {
     tile.reading = comparison.readings.get(tile);
-    frameWindow(tile)?.postMessage({ paused: false }, '*');
-    inspect('restore', tile.reading || { x: 0, y: 0 }, tile);
+    inspect('restore', tile.reading ?? { x: 0, y: 0 }, tile);
     tile.classList.remove('variant');
     if (tile.revision) {
-      renderer.forget(tile.art);
+      renderer.forget(tile.art, true);
       tile.remove();
     }
     for (const key of ['order', '--factor', '--individual']) tile.style.removeProperty(key);
@@ -2246,23 +2153,26 @@ $('#flip').onclick = $('#next').onclick;
 $('#recover').onclick = () => versionsFor(stage.origin);
 compareButton.onclick = toggleCompare;
 compareMode.onchange = () => {
-  saveSoon();
+  updatePlayback();
+  saveSettings();
   if (compareMode.value === 'Difference') notify('Live visual difference · Dynamic content and fonts may vary');
   layoutView(true);
 };
 syncScroll.onclick = e => {
   const sync = e.currentTarget.ariaPressed !== 'true';
   e.currentTarget.ariaPressed = sync;
-  if (sync && !stage.capture) syncReading(selected, stage.items);
+  if (sync && !stage.paused) syncReading(selected, stage.items);
 };
 
 for (const button of toolButtons) button.onclick = () => {
-  if (button === noteButton && tool === 'select' && picks.length) return openNote();
+  if (button === noteButton && main.dataset.tool === 'select' && picks.length) return openNote();
   chooseTool(button.id);
 };
 preview.onclick = togglePreview;
 
 gallery.onclick = gallery.ondblclick = event => {
+  if (event.target.matches('.pin')) return openNote(event.target.note, event);
+  if (event.target.matches('.issue')) return issuesFor(event.target.closest('.tile'));
   if (stage || (event.type === 'click' && event.detail)) return;
   const tile = event.target.closest('.tile');
   if (!tile) return;
@@ -2283,8 +2193,8 @@ function resetSize(tile, auto = true) {
 }
 window.onmessage = ({ origin, source, data }) => {
   if (origin !== 'null' || !source || document.hidden) return;
-  const art = previewFrames.get(source);
-  if (!onscreen.has(art) || art.firstElementChild?.contentWindow !== source) return;
+  const art = renderer.source(source);
+  if (!art) return;
   if (data?.issue) return reportIssue(art.parentElement, data.issue);
   if (Array.isArray(data?.measure)) return measurePreview(art.parentElement, data.measure, data);
   if ($('dialog[open]')) return;
@@ -2309,7 +2219,7 @@ window.onmessage = ({ origin, source, data }) => {
     return;
   }
   if (data?.select) {
-    if (stage?.items && tool === 'cursor' && active) select(tile);
+    if (stage?.items && main.dataset.tool === 'cursor' && active) select(tile);
     else if (!stage && !isHand() && !stopped && (active || art.matches(':hover'))) select(tile, data);
     return;
   }
@@ -2333,7 +2243,7 @@ function showSidebar(open, restoring = false) {
     layout();
     viewport.scrollBy(edge - panelEdge(), 0);
   }
-  remember();
+  saveSettings();
 }
 
 function editName(row, from, label, save) {
@@ -2384,14 +2294,14 @@ function renameAsset(tile) {
         return [next];
       });
       if (!selected && renamed.path !== asset.path) selectPaths([renamed.path]);
-    }, 'Could not rename asset. Check the name and Live sync.');
+    }, 'Could not rename asset. Check the name.');
   });
 }
 
 function editFolder(from = '', parent = parentPath(from)) {
   showSidebar(true);
   if (expandTo(parent)) renderTree();
-  const row = from ? collections.get(from) : $('#draft');
+  const row = from ? collections.get(from)?.row : $('#draft');
   editName(row, from.split('/').at(-1), from ? 'Folder name' : 'New folder name', to => {
     changeFiles(async () => {
       if (!from) {
@@ -2457,7 +2367,7 @@ sideFolders.onkeydown = event => {
   else {
     const path = rowPath(row), left = key === 'ArrowLeft';
     if (collections.has(path) && expanded.has(path) === left) return toggleFolder(path);
-    if (left) destination = collections.get(parentPath(path)) ?? allAssets;
+    if (left) destination = collections.get(parentPath(path))?.row ?? allAssets;
     else if (next && parentPath(rowPath(next)) === path) destination = next;
   }
   (destination?.querySelector('[data-folder]') ?? destination)?.focus();
@@ -2489,12 +2399,16 @@ function openFolder(path) {
   search.value = '';
   filter({ restore: true });
   restoreView(view);
-  remember();
+  saveSettings();
 }
 
+deletedFolders.onclick = ({ target }) => {
+  const button = target.closest('button');
+  if (button) changeFolderTrash(button.value, button);
+};
 function changeFolderTrash(path, restoreButton) {
   const restoring = !!restoreButton;
-  const button = restoreButton ?? collections.get(path)?.querySelector('.remove-folder');
+  const button = restoreButton ?? collections.get(path)?.row?.querySelector('.remove-folder');
   if (button?.disabled || (!restoring && !collections.has(path))) return;
   if (!restoring && !confirm('Move “' + path + '” to Trash? This includes all subfolders and files, even those not shown in Open Canvas.')) return;
   return changeFiles(async () => {
@@ -2536,7 +2450,7 @@ function trashSelection() {
 }
 restore.onclick = () => changeTrash(true);
 emptyTrash.onclick = () => {
-  const trashCount = filesByFolder.get(trash)?.length ?? 0;
+  const trashCount = trashGroup.files.length;
   const folders = deletedFolders.childElementCount;
   const items = [];
   if (trashCount) items.push(trashCount === 1 ? '1 asset' : trashCount + ' assets');
@@ -2603,7 +2517,7 @@ function pasteSelection(items, duplicate = false) {
 }
 
 // A copied group moves as one. Imported documents settle individually as their sizes become known.
-function placeCopies(scope, files, items, start) {
+function placeCopies(scope, files, items, start, reveal = false) {
   const paths = files.map(item => item.path);
   const active = scope === folder && !stage;
   const target = active ? positions : new Map(readPreference(keysFor(scope).positions));
@@ -2618,7 +2532,7 @@ function placeCopies(scope, files, items, start) {
         const fit = w && h ? Math.min(1, 480 / w, 500 / h) : 1;
         w = w ? Math.max(minWidth, Math.round(w * fit)) : defaultSize[0];
         h = h ? Math.max(minHeight, Math.round(h * fit)) : defaultSize[1];
-        scale = item.bitmap ? 1 : fit;
+        scale = item.blob ? 1 : fit;
         [x, y] = resolve({ x: left, y: start.y, w, h });
         left = x + w + gap;
       }
@@ -2628,7 +2542,7 @@ function placeCopies(scope, files, items, start) {
   }
   if (active) {
     editLayout(placeAll, { files });
-    selectPaths(paths);
+    selectPaths(paths, reveal);
   } else {
     placeAll();
     if (items.some(item => item.w && item.h)) savePreference(sizesKey, sizes);
@@ -2699,7 +2613,7 @@ async function copyInternal(mode = 'copy', staticOnly = false) {
   try {
     const parts = await clipboard.extractParts(tile, selection, staticOnly);
     if (version !== tile.asset || !tile.isConnected || selected !== tile || picks !== selection) throw Error();
-    const label = parts.some(p => p.bitmap)
+    const label = parts.some(p => p.blob)
       ? 'Includes static PNG · No interaction'
       : 'Editable markup · Check styles and scripts';
     if (mode === 'create') {
@@ -2713,7 +2627,7 @@ async function copyInternal(mode = 'copy', staticOnly = false) {
       }
     } else {
       const token = crypto.randomUUID();
-      const text = parts.length === 1 && !parts[0].bitmap ? parts[0].data : 'Open Canvas selection · ' + token;
+      const text = parts.length === 1 && !parts[0].blob ? parts[0].data : 'Open Canvas selection · ' + token;
       await clipboard.write(text, parts.length === 1 && parts[0].blob, { parts, token });
     }
     notify((mode === 'copy' ? 'Copied · ' : '') + label);
@@ -2753,8 +2667,10 @@ function importParts(parts) {
   const scope = folder;
   const start = pastePoint(parts[0]);
   return changeFiles(async () => {
-    const files = await writeBatch(parts, ({ name, data, sourceFolder }) =>
-      mutate('import', { to: scope || sourceFolder || '', name, data }));
+    const files = await writeBatch(parts, async part => {
+      const data = await clipboard.importData(part);
+      return mutate('import', { to: scope || part.sourceFolder || '', name: part.name, data });
+    });
     if (scope === folder && !stage) placeCopies(scope, files, parts, start);
     else trashHistory(files);
     if (files.length < parts.length) {
@@ -2857,12 +2773,12 @@ function selectionLinks(designs) {
       viewport: link.viewport ?? viewport
     }));
   }
-  if (!designs) return [...selectionSet].filter(t => !isNote(t)).map(fileLink);
+  if (!designs) return [...selectionSet].filter(isDesign).map(fileLink);
   return designs.map(tile => ({ ...fileLink(tile), viewport: artSize(tile).join('x') }));
 }
 
 function visualReference() {
-  const designs = [...selectionSet].filter(t => !isNote(t));
+  const designs = [...selectionSet].filter(isDesign);
   if (!designs.length) return;
   prompts.visualDialog(designs, picks.map(p => ({ ...p.rect })), selectionLinks(designs));
 }
@@ -2947,9 +2863,10 @@ document.onkeydown = event => {
       target.matches('input:not([type=radio]), textarea, select')) return;
   const command = event.ctrlKey || event.metaKey;
   const letter = key.toLowerCase();
-  const run = (action, repeat = false) => {
+  const run = (action, ...args) => {
     event.preventDefault();
-    if (!event.repeat || repeat) action();
+    const repeat = action === move || action === scrollDesign || action === zoomBy;
+    if (!event.repeat || repeat) action(...args);
   };
   if (key === 'Escape') return run(() => {
     if (assigning) {
@@ -2958,15 +2875,15 @@ document.onkeydown = event => {
     } else if (space) spaceMode(false);
     else if (picks.length || pendingPick) clearReference();
     else if (stage) focusGallery();
-    else if (tool !== 'cursor') chooseTool('cursor');
+    else if (main.dataset.tool !== 'cursor') chooseTool('cursor');
     else select(null);
   });
   if (command) {
-    if (key === '+' || key === '=') return run($('#zoom-in').onclick, true);
-    if (key === '-') return run($('#zoom-out').onclick, true);
-    if (key === '0') return run(() => zoomTo(100));
+    if (key === '+' || key === '=') return run(zoomBy, 1);
+    if (key === '-') return run(zoomBy, -1);
+    if (key === '0') return run(zoomTo, 100);
     if (letter === 'c' && shiftKey) return run(selection.onclick);
-    if (letter === 'z' || letter === 'y') return run(() => replay(shiftKey || letter === 'y'));
+    if (letter === 'z' || letter === 'y') return run(replay, shiftKey || letter === 'y');
     if (letter === 'd' && selected) return run(shiftKey ? downloadButton.onclick : duplicate);
     if (letter === 'n' && shiftKey) return run($('#new-folder').onclick);
     if (shiftKey) return;
@@ -2981,20 +2898,20 @@ document.onkeydown = event => {
     return;
   }
   if (stage && (key === 'PageDown' || key === 'PageUp'))
-    return run(() => scrollDesign(stage.size.h * (key === 'PageDown' ? 0.9 : -0.9)), true);
-  if ((key === 'F10' && shiftKey) || key === 'ContextMenu') return run(() => openMenu(target));
+    return run(scrollDesign, stage.size.h * (key === 'PageDown' ? 0.9 : -0.9));
+  if ((key === 'F10' && shiftKey) || key === 'ContextMenu') return run(openMenu, target);
   if (key.startsWith('Arrow')) {
     const direction = key.slice(5);
     if (!target.dataset.resize && picks.at(-1)?.link.target && (direction === 'Up' || direction === 'Down'))
       return run(() => inspect(direction === 'Up' ? 'parent' : 'child', { seq: ++sequence }));
-    if (target.type !== 'radio') return run(() => move(direction, shiftKey, target), true);
+    if (target.type !== 'radio') return run(move, direction, shiftKey, target);
   }
-  if (code === 'Space' && !target.closest('button:not(.caption)')) return run(() => spaceMode(true));
-  if (stage && shiftKey && (code === 'Digit1' || key === '1')) return run(() => layoutView(true));
-  if (shiftKey && (code === 'Digit2' || key === '2') && selected) return run(() => fit(selectionSet));
+  if (code === 'Space' && !target.closest('button:not(.caption)')) return run(spaceMode, true);
+  if (stage && shiftKey && (code === 'Digit1' || key === '1')) return run(layoutView, true);
+  if (shiftKey && (code === 'Digit2' || key === '2') && selected) return run(fit, selectionSet);
   if (key === 'Enter' && event.repeat) return event.preventDefault();
   if (key === 'Delete') {
-    if (target.matches('#folders [data-folder]')) return run(() => changeFolderTrash(target.dataset.folder));
+    if (target.matches('#folders [data-folder]')) return run(changeFolderTrash, target.dataset.folder);
     if (selected && !selected.revision && folder !== trash) return run(trashSelection);
   }
   if (key === 'F2' && !selected?.revision && folder !== trash) return run(() => {
@@ -3011,7 +2928,7 @@ document.onkeydown = event => {
   if (key === '/') return run(() => { showSidebar(true); search.select(); });
 };
 
-let revealNote, assigning;
+let assigning;
 function openNote(tile, event, links = tile ? [] : selectionLinks()) {
   if (!library || folder === trash || editor.open || drag) return;
   if (!tile && assigning) {
@@ -3027,16 +2944,14 @@ function openNote(tile, event, links = tile ? [] : selectionLinks()) {
     const item = await saveNote({ to, name }, note);
     if (!stage && !links.length && (!folder || folder === to)) {
       if (search.value) openFolder(folder);
-      revealNote = item.path;
-      if (point || free) return placeCopies(folder, [item], [{}], point ?? pastePoint({}));
-      selectPaths([item.path]);
+      if (point || free) return placeCopies(folder, [item], [{}], point ?? pastePoint({}), true);
+      selectPaths([item.path], true);
     }
     trashHistory([item]);
   });
   editNote({ asset, to, links, event, library, load: () => completeNote(tile), save });
 }
 
-const marked = new Set();
 let comments = [];
 function targetOf(link) {
   if (link.folder || !link.file.startsWith(library)) return;
@@ -3068,64 +2983,49 @@ async function withNotes(items, run) {
     return run();
   } catch { notify('Could not load all notes · Check Live sync'); }
 }
-const anchored = new Set();
-function indexNotes(changed) {
-  if (!changed) {
-    comments = [...tiles.values()].filter(t => t.note).sort((a, b) => order.compare(a.title, b.title));
-    comments.forEach((note, i) => note.number = i + 1);
-    $('#notes-manager small').textContent = comments.length;
-    for (const path of marked) if (!tiles.has(path)) marked.delete(path);
-  }
-  // Keep unaffected anchors and their resolved selectors across individual saves.
-  const edits = changed && new Set(changed);
-  const byTile = new Map();
-  for (const tile of anchored) {
-    if (!tile.isConnected) anchored.delete(tile);
-    else if (!edits) byTile.set(tile, []);
-    else if (tile.anchors.some(a => edits.has(a.note)))
-      byTile.set(tile, tile.anchors.filter(a => !edits.has(a.note)));
-  }
-  for (const note of changed ?? comments) for (const link of note.note.links) {
-    const tile = targetOf(link);
-    if (!tile) continue;
-    if (!byTile.has(tile)) byTile.set(tile, edits ? [...tile.anchors ?? []] : []);
-    byTile.get(tile).push({ note, link });
-  }
-  for (const [tile, anchors] of byTile) {
-    if (edits) anchors.sort((a, b) => a.note.number - b.note.number);
-    if (anchors.length === tile.anchors?.length && anchors.every((a, i) => a.link === tile.anchors[i].link)) {
-      if (onscreen.has(tile.art)) updatePins(tile);
-      continue;
+let anchors = new Map();
+function indexNotes() {
+  const previous = anchors;
+  anchors = new Map();
+  for (const [i, note] of comments.entries()) {
+    note.number = i + 1;
+    for (const link of note.note.links) {
+      const tile = targetOf(link);
+      if (!tile) continue;
+      if (!anchors.has(tile)) anchors.set(tile, []);
+      anchors.get(tile).push({ note, link });
     }
-    tile.anchors = anchors;
-    tile.anchorGeneration = (tile.anchorGeneration || 0) + 1;
-    if (anchors.length) anchored.add(tile);
-    else anchored.delete(tile);
-    if (onscreen.has(tile.art)) refreshPins(tile);
+  }
+  // Only mounted documents need notification. Reuse resolved selectors on unrelated saves.
+  for (const { parentElement: tile } of onscreen) {
+    const before = previous.get(tile), next = anchors.get(tile);
+    if (before === next) continue;
+    if (!next || next.length !== before?.length || next.some((a, i) => a.link !== before[i].link)) refreshPins(tile);
+    else updatePins(tile);
   }
   renderReview();
 }
 function refreshPins(tile) {
+  tile.anchorGeneration = (tile.anchorGeneration || 0) + 1;
   updatePins(tile);
-  const track = pins.ariaPressed === 'true' && tile.anchors.some(a => a.link.target);
-  if (!track && !tile.art.firstElementChild?.focused) return;
-  const links = track ? tile.anchors.map(({ link: { target, text, tag } }) => ({ target, text, tag })) : [];
+  const entries = anchors.get(tile) ?? [];
+  const track = pins.ariaPressed === 'true' && entries.some(a => a.link.target);
+  if (!track && !tile.art.firstElementChild?.hasInspector) return;
+  const links = track ? entries.map(({ link: { target, text, tag } }) => ({ target, text, tag })) : [];
   inspect('anchors', { generation: tile.anchorGeneration, links }, tile);
 }
 function updatePins(tile, rects) {
-  if (!tile.anchors) return;
+  const entries = anchors.get(tile) ?? [];
   let changed = false;
   const slots = [];
-  const currentPins = [...tile.querySelectorAll('.pin')];
-  if (!onscreen.has(tile.art) || pins.ariaPressed !== 'true') {
-    for (const pin of currentPins) pin.remove();
-    return;
-  }
+  const currentPins = tile.getElementsByClassName('pin');
+  const count = onscreen.has(tile.art) && pins.ariaPressed === 'true' ? entries.length : 0;
+  while (currentPins.length > count) currentPins[count].remove();
+  if (!count) return;
   const [w, h] = artSize(tile);
   const scale = visual(tile);
   const step = 24 * Math.min(4, 100 / zoom);
-  currentPins.slice(tile.anchors.length).forEach(pin => pin.remove());
-  tile.anchors.forEach(({ note, link }, i) => {
+  entries.forEach(({ note, link }, i) => {
     const r = rects?.[i];
     if (rects && link.target && frameWindow(tile)) {
       const missing = !validRect(r);
@@ -3163,7 +3063,7 @@ function updatePins(tile, rects) {
     pin.textContent = (link.missing ? '!' : note.note.resolved ? '✓' : '') + note.number;
     pin.style.left = x + 'px';
     pin.style.top = y + (inFocus() ? 0 : captionHeight) + 'px';
-    pin.onclick = e => openNote(note, e);
+    pin.note = note;
     if (!pin.isConnected) tile.append(pin);
   });
   if (changed) renderReview();
@@ -3201,7 +3101,7 @@ function locateNote(tile) {
     if (!target) continue;
     target.reveal = link;
     locate(target);
-    if (frameWindow(target)) revealTarget(target);
+    if (frameWindow(target) && !target.art.firstElementChild.onload) revealTarget(target);
     return;
   }
   locate(tile);
@@ -3212,7 +3112,7 @@ function revealTarget(tile) {
   if (link.target) inspect('reveal', { link: link.recovered ? { ...link, target: link.recovered } : link }, tile);
   if (link.region)
     inspect('restore', { x: 0, y: Math.max(0, Number(link.region.match(/y=(\d+)/)?.[1] || 0) - 32) }, tile);
-  if (!tile.art.firstElementChild?.onload) tile.reveal = null;
+  tile.reveal = null;
 }
 function toggleReview(show = review.hidden) {
   if (show !== review.hidden) return;
@@ -3252,34 +3152,16 @@ function renderReview() {
     if (pending.length) heading.append(button('Copy open', () => sharePrompt(pending)));
     rows.push(heading);
     for (const tile of items) {
-      const row = element('div', null, 'comment');
-      const check = element('input');
-      check.type = 'checkbox';
+      const row = clone('comment');
+      row.tile = tile;
+      const check = row.querySelector('input');
       check.ariaLabel = 'Select ' + tile.asset.name;
-      check.checked = marked.has(tile.title);
-      check.onchange = () => {
-        if (check.checked) marked.add(tile.title);
-        else marked.delete(tile.title);
-        updateNoteActions();
-      };
-      const text = button(
-        (missingNote(tile) ? '⚠ ' : tile.note.resolved ? '✓ ' : '') + tile.number + '  ' + tile.note.body.slice(0, 140),
-        () => locateNote(tile)
-      );
+      check.checked = !!tile.marked;
+      const text = row.querySelector('button');
       text.title = 'Locate · ' + tile.title;
-      const tools = element('div');
-      tools.append(
-        button('Edit', e => openNote(tile, e)),
-        button(tile.note.resolved ? 'Reopen' : 'Resolve', () => saveChanges(tile, { resolved: !tile.note.resolved })),
-        button('Reassign', () => {
-          toggleReview(false);
-          assigning = tile;
-          chooseTool('note');
-          notify('Pick a new target · Esc to cancel');
-        }),
-        button('…', e => noteActions(tile, e.clientX, e.clientY))
-      );
-      row.append(check, text, tools);
+      const icon = missingNote(tile) ? '⚠ ' : tile.note.resolved ? '✓ ' : '';
+      text.textContent = icon + tile.number + '  ' + tile.note.body.slice(0, 140);
+      if (tile.note.resolved) row.querySelector('[value=resolve]').textContent = 'Reopen';
       rows.push(row);
     }
   }
@@ -3287,15 +3169,34 @@ function renderReview() {
   $('#comments').replaceChildren(...(rows.length ? rows : [empty]));
   updateNoteActions();
 }
+$('#comments').onchange = ({ target }) => {
+  target.closest('.comment').tile.marked = target.checked;
+  updateNoteActions();
+};
+$('#comments').onclick = event => {
+  const tile = event.target.closest('.comment')?.tile;
+  if (!tile) return;
+  switch (event.target.value) {
+    case 'locate': return locateNote(tile);
+    case 'edit': return openNote(tile, event);
+    case 'resolve': return saveChanges(tile, { resolved: !tile.note.resolved });
+    case 'more': return noteActions(tile, event.clientX, event.clientY);
+    case 'reassign':
+      toggleReview(false);
+      assigning = tile;
+      chooseTool('note');
+      notify('Pick a new target · Esc to cancel');
+  }
+};
 function updateNoteActions() {
-  const list = comments.filter(t => (marked.size ? marked.has(t.title) : !t.note.resolved));
-  const copyNotes = $('#copy-notes');
-  copyNotes.disabled = !list.length;
+  const marked = comments.filter(t => t.marked);
+  const list = marked.length ? marked : comments.filter(t => !t.note.resolved);
+  const copyNotes = $('#copy-notes'), previewNotes = $('#preview-notes');
+  copyNotes.disabled = previewNotes.disabled = !list.length;
   copyNotes.textContent = list.length ? 'Copy ' + list.length + ' to AI' : 'Copy to AI';
-  copyNotes.title = marked.size ? 'Copy selected notes' : 'Copy open notes';
+  copyNotes.title = marked.length ? 'Copy selected notes' : 'Copy open notes';
   copyNotes.onclick = () => sharePrompt(list);
-  $('#preview-notes').disabled = !list.length;
-  $('#preview-notes').onclick = () => sharePrompt(list, true);
+  previewNotes.onclick = () => sharePrompt(list, true);
 }
 $('#notes-manager').onclick = () => toggleReview();
 $('#close-review').onclick = () => toggleReview(false);
@@ -3309,17 +3210,18 @@ $('#find-note').oninput = () => {
 $('#status').onchange = $('#group-notes').onchange = renderReview;
 pins.onclick = e => {
   e.currentTarget.ariaPressed = e.currentTarget.ariaPressed !== 'true';
-  remember();
-  for (const tile of anchored) if (onscreen.has(tile.art)) refreshPins(tile);
+  saveSettings();
+  for (const tile of anchors.keys()) if (onscreen.has(tile.art)) refreshPins(tile);
 };
 
 const popup = popupMenu($('#context'), mod);
-function alignmentActions({ distribute } = selectionActions()) {
+function alignmentActions() {
   const modes = [
     ['Left', 'x', 0], ['Center', 'x', 0.5], ['Right', 'x', 1],
     ['Top', 'y', 0], ['Middle', 'y', 0.5], ['Bottom', 'y', 1]
   ];
-  if (distribute) modes.push(
+  const movable = [...selectionSet].filter(tile => !tile.flags.position);
+  if (movable.length >= 3) modes.push(
     ['Distribute Horizontal', 'x', 'centers'], ['Distribute Vertical', 'y', 'centers'],
     ['Equal horizontal gaps', 'x', 'gaps'], ['Equal vertical gaps', 'y', 'gaps']
   );
@@ -3327,13 +3229,14 @@ function alignmentActions({ distribute } = selectionActions()) {
   return modes.map(([label, axis, placement]) => [label, () => arrange(axis, placement)]);
 }
 
-function aiActions({ design, note } = selectionActions()) {
+function aiActions(note) {
   const base = [
     (note || selected) && ['Edit prompt', () => sharePrompt(note && [note], true)],
     ['Copy as reference', () => buildReferences(note)]
   ];
   if (note) return base;
   const link = picks.at(-1)?.link;
+  const design = folder !== trash && selectionSet.values().some(isDesign);
   return [
     ...base,
     design && ['Copy visual reference', visualReference],
@@ -3364,7 +3267,7 @@ function noteActions(tile, x, y) {
     ['Copy to AI', () => sharePrompt([tile])],
     ['Copy text', () => withNotes([tile], () => copyReference(tile.note.body, 'Text copied'))],
     ['Edit or reply', () => openNote(tile)],
-    ['AI tools', aiActions({ note: tile })],
+    ['AI tools', aiActions(tile)],
     ['Copy path', () => copy([tile.title])],
     ['Download Markdown', () => clipboard.download(tile.asset.url, tile.asset.name)],
     '-',
@@ -3420,7 +3323,7 @@ function contextFor(tile, x, y) {
       ['Show approved designs', () => statusFilter('approved')],
       ['Export workspace', exportWorkspace], ['Import workspace', importWorkspace],
       '-',
-      visible.some(t => !isNote(t)) && ['Present folder', () => present(visible)],
+      visible.some(isDesign) && ['Present folder', () => present(visible)],
       groups.length && [free ? 'Group by folder' : 'Free layout', toggleLayout],
       visible.length > 1 && ['Organize canvas', () => arrange('y', 'pack', visible)],
       '-',
@@ -3428,11 +3331,10 @@ function contextFor(tile, x, y) {
       redo.length && ['Redo', () => replay(true), 'Ctrl+Shift+Z']
     ]);
   }
-  const actions = selectionActions();
-  const { single, compare, design, arrange, canExport, focus } = actions;
+  const single = selectionSet.size === 1;
   const onBoard = !stage, comparison = stage?.items;
   if (tile.note && single) return noteActions(tile, x, y);
-  const tools = ['AI tools', aiActions(actions)];
+  const tools = ['AI tools', aiActions()];
   const resizable = onBoard && single && !tile.flags.size;
   const stepper = $('#stepper');
   const entries = [
@@ -3440,7 +3342,7 @@ function contextFor(tile, x, y) {
     [picks.length ? 'Copy selection' : single && tile.asset.image ? 'Copy image' : 'Copy source',
       copyButton.onclick, (picks.length || stage) && 'Ctrl+C'],
     add,
-    focus && !inFocus() && ['Open in Focus', togglePreview, 'F']
+    !preview.disabled && !inFocus() && ['Open in Focus', togglePreview, 'F']
   ];
   if (inFocus() && !stepper.hidden && !stepper.offsetWidth) {
     entries.push(['Previous design', $('#prev').onclick, '←'], ['Next design', $('#next').onclick, '→']);
@@ -3462,7 +3364,7 @@ function contextFor(tile, x, y) {
   }
   popup(x, y, [
     ...entries,
-    compare && [comparison ? 'Exit Compare' : 'Compare', toggleCompare, 'C'],
+    !compareButton.hidden && [comparison ? 'Exit Compare' : 'Compare', toggleCompare, 'C'],
     '-',
     !tile.revision && ['Duplicate', duplicate, 'Ctrl+D'],
     single && onBoard && ['Rename', () => renameAsset(tile), 'F2'],
@@ -3474,7 +3376,7 @@ function contextFor(tile, x, y) {
       tile.revision && ['Restore this version', () => versionsFor(tile, tile.revision, 'restore')],
       tile.revision && ['Create variant', () => versionsFor(tile, tile.revision, 'variant')],
       single && ['Design issues', () => issuesFor(tile)],
-      design && ['Present selection', () => present(comparison ?? [...selectionSet])],
+      selectionSet.values().some(isDesign) && ['Present selection', () => present(comparison ?? [...selectionSet])],
       onBoard && [tile.flags.favorite ? 'Remove favorite' : 'Favorite', () => flag(selectionSet, 'favorite', !tile.flags.favorite)],
       onBoard && [tile.flags.approved ? 'Remove approval' : 'Approved', () => flag(selectionSet, 'approved', !tile.flags.approved)],
       onBoard && ['Lock or unlock', [
@@ -3486,7 +3388,7 @@ function contextFor(tile, x, y) {
     ]],
     !inFocus() && ['Layout', [
       comparison && !gallery.classList.contains('overlay') && ['Individual width…', () => adjustViewport(tile)],
-      arrange && ['Align and distribute', alignmentActions(actions)],
+      !arrangeButton.hidden && ['Align and distribute', alignmentActions()],
       resizable && ['Viewport and scale…', () => adjustViewport(tile)],
       resizable && ['Reset size', () => resetSize(tile, false)],
       resizable && ['Auto fit', () => resetSize(tile)],
@@ -3495,7 +3397,7 @@ function contextFor(tile, x, y) {
     ['Copy and export', [
       path, onBoard && pasteHere,
       [single ? 'Download original' : 'Download ZIP', downloadButton.onclick, 'Ctrl+Shift+D'],
-      canExport && ['Export formats', () => formats.showPopover()]
+      !formatsButton.disabled && ['Export formats', () => formats.showPopover()]
     ]],
     stage && !tile.revision && ['Copy design link', $('#design-link').onclick],
     '-',
@@ -3529,7 +3431,7 @@ function openMenu(target, x, y) {
       openFolder(path);
       openNote(undefined, { clientX: x, clientY: y }, [{ file: designFolder(path), folder: true }]);
     }],
-    ['Present folder', () => present(filesByFolder.get(path) ?? [])],
+    ['Present folder', () => present(collections.get(path)?.files ?? [])],
     ['Copy path', () => copy([path + '/'])],
     ['Rename', () => editFolder(path), 'F2'],
     ['Move folder to Trash', () => changeFolderTrash(path)]
@@ -3609,9 +3511,19 @@ function compareHistory(tile, first, second) {
 }
 
 function resetIssues(tile) {
-  tile.issues = [];
-  tile.ignoredIssues = new Set();
+  tile.issues = tile.ignoredIssues = null;
   tile.querySelector('.issue')?.remove();
+}
+function issueBadge(tile) {
+  const count = tile.issues.length;
+  let badge = tile.querySelector('.issue');
+  if (!count) return badge?.remove();
+  if (!badge) {
+    badge = element('button', null, 'issue');
+    tile.append(badge);
+  }
+  badge.textContent = '⚠ ' + count;
+  badge.title = badge.ariaLabel = count + (count === 1 ? ' issue · ' : ' issues · ') + tile.title;
 }
 function reportIssue(tile, { type, message, line, warning }) {
   if (typeof type !== 'string' || typeof message !== 'string') return;
@@ -3622,14 +3534,7 @@ function reportIssue(tile, { type, message, line, warning }) {
   tile.issues ??= [];
   if (tile.ignoredIssues?.has(text) || tile.issues.includes(text) || tile.issues.length >= 12) return;
   tile.issues.push(text);
-  let badge = tile.querySelector('.issue');
-  if (!badge) {
-    badge = button('', () => issuesFor(tile));
-    badge.className = 'issue';
-    tile.append(badge);
-  }
-  badge.textContent = '⚠ ' + tile.issues.length;
-  badge.title = badge.ariaLabel = tile.issues.length + ' issues · ' + tile.title;
+  issueBadge(tile);
 }
 function issuesFor(tile) {
   const box = dialog('Design issues');
@@ -3639,12 +3544,10 @@ function issuesFor(tile) {
   for (const text of list) {
     const row = element('section', text);
     row.append(controls(button('Copy', () => copyReference(text, 'Issue copied')), button('Ignore', () => {
-      tile.ignoredIssues ??= new Set();
-      tile.ignoredIssues.add(text);
+      if (tile.issues !== list) return box.close();
+      (tile.ignoredIssues ??= new Set()).add(text);
       tile.issues = list.filter(t => t !== text);
-      const badge = tile.querySelector('.issue');
-      if (!tile.issues.length) badge?.remove();
-      else if (badge) badge.textContent = '⚠ ' + tile.issues.length;
+      issueBadge(tile);
       box.close();
     })));
     box.append(row);
@@ -3654,7 +3557,8 @@ function issuesFor(tile) {
     resetIssues(tile);
     if (!stage) locate(tile);
     renderer.prioritize(tile);
-    syncArt(tile.art, true);
+    renderer.invalidate(tile, true);
+    renderer.refresh();
   }));
   const relevant = list.filter(text => !text.startsWith('Environment · '));
   if (relevant.length) footer.append(button('Copy issues to AI', () => {
@@ -3667,7 +3571,7 @@ function issuesFor(tile) {
 
 let flags = new Map();
 function applyFlags(tile) {
-  tile.flags = flags.get(tile.title) || {};
+  tile.flags = flags.get(tile.title) ?? {};
   const { favorite, approved, position, size } = tile.flags;
   const label = [favorite && 'favorite', approved && 'approved', (position || size) && 'locked'].filter(Boolean).join(' ');
   tile.classList.toggle('fixed-size', !!size);
@@ -3703,10 +3607,10 @@ function present(items) {
   if (!designs.length) return notify('No designs to present');
   const view = camera();
   const focus = document.activeElement;
-  presenting = true;
+  main.inert = true;
   renderer.suspend();
   presentation(designs, selected, () => {
-    presenting = false;
+    main.inert = false;
     resize();
     applyView(view);
     renderer.refresh();
@@ -3714,7 +3618,7 @@ function present(items) {
     resumeUpdates();
   });
 }
-let presenting = false;
+
 function statusFilter(status) {
   setView();
   openFolder('');
@@ -3723,6 +3627,7 @@ function statusFilter(status) {
   showSidebar(true);
 }
 function exportWorkspace() {
+  saveSettings();
   remember();
   try {
     const data = readWorkspace(storageId, collections.keys());
@@ -3736,6 +3641,7 @@ function reloadPreferences() {
   searchView = null;
   const view = openLibrary(library, collections.keys());
   for (const tile of tiles.values()) applyFlags(tile);
+  orderFolders();
   renderTree();
   filter({ restore: true });
   restoreView(view);
@@ -3759,6 +3665,7 @@ function importWorkspace() {
       if (skipped.length) box.append(element('p', skipped.length + ' unavailable paths skipped · ' + skipped.slice(0,5).join(', ')));
       function apply(merge) {
         try {
+          saveSettings();
           remember();
           const { workspace } = validateWorkspace(data, tiles, collections);
           const changes = preferenceChanges(storageId, workspace, collections.keys(), merge);

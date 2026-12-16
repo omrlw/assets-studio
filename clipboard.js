@@ -35,7 +35,9 @@ async function sourceDigest(text) {
   const bytes = new TextEncoder().encode(text.replace(/\r\n?/g, '\n'));
   return new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).join('.');
 }
-function base64(blob) {
+// Keep bitmaps as blobs until an import needs the JSON wire format.
+export function importData({ data, blob }) {
+  if (!blob) return data;
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result.split(',')[1]);
@@ -43,16 +45,14 @@ function base64(blob) {
     reader.readAsDataURL(blob);
   });
 }
-async function bitmapPart(blob, name) {
-  if (blob.size > 24 * 1024 * 1024) throw Error('Image exceeds 24 MiB');
-  const image = await createImageBitmap(blob);
-  const { width: w, height: h } = image;
-  image.close();
-  return { name, w, h, data: await base64(blob), bitmap: true, blob };
-}
 export async function importFile(file) {
   if (file.size > 24 * 1024 * 1024) throw Error('File exceeds 24 MiB');
-  if (/\.(png|jpe?g|webp)$/i.test(file.name)) return bitmapPart(file, file.name);
+  if (/\.(png|jpe?g|webp)$/i.test(file.name)) {
+    const image = await createImageBitmap(file);
+    const { width: w, height: h } = image;
+    image.close();
+    return { name: file.name, blob: file, w, h };
+  }
   if (!/\.(svg|html|md|txt)$/i.test(file.name)) throw Error('Unsupported file · ' + file.name);
   return validateMarkup(file.name.replace(/(?:\.note)?\.(?:txt|md)$/i, '.note.md'), await file.text());
 }
@@ -67,12 +67,6 @@ export async function encodePNG(canvas) {
   }
 }
 
-async function snapshotPart(tile, rect) {
-  const png = await composite([tile], rect ? [rect] : []);
-  const [width, height] = artSize(tile);
-  const area = rect || { width, height };
-  return { ...(await bitmapPart(png, 'Selection.png')), w: area.width, h: area.height };
-}
 export async function extractParts(tile, selection, staticOnly = false) {
   const frame = tile.art.querySelector('iframe')?.contentWindow;
   const selectors = selection.map(p => p.link.target || '');
@@ -93,7 +87,10 @@ export async function extractParts(tile, selection, staticOnly = false) {
       ) {
         return { name: 'Selection.' + part.format, data: part.data, w: part.w, h: part.h, sourceFolder };
       }
-      return { ...(await snapshotPart(tile, p.rect)), sourceFolder };
+      const blob = await composite([tile], p.rect ? [p.rect] : []);
+      if (blob.size > 24 * 1024 * 1024) throw Error('Image exceeds 24 MiB');
+      const [w, h] = p.rect ? [p.rect.width, p.rect.height] : artSize(tile);
+      return { name: 'Selection.png', blob, w, h, sourceFolder };
     })
   );
 }

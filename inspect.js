@@ -175,7 +175,6 @@
       const target = resolve(data.link);
       return send({ inspect, seq: data.seq, values: target ? properties(target) : [] });
     }
-    if (inspect === 'restore') return scrollTo({ left: x, top: y, behavior: 'instant' });
     if (inspect === 'scroll') return scrollPreview(data);
     if (inspect === 'clear') {
       picked = null;

@@ -1,6 +1,6 @@
+import { preview } from './rendering.js';
 import { conflicts } from './history.js';
 import { write as writeClipboard } from './clipboard.js';
-import { parentPath } from './annotations.js';
 
 export const $ = selector => document.querySelector(selector);
 export const clone = id => document.getElementById(id).content.firstElementChild.cloneNode(true);
@@ -34,13 +34,6 @@ export async function copyReference(text, message) {
   }
 }
 
-function preview(asset, title, url = asset.url) {
-  const media = clone(asset.image ? 'svg' : 'html');
-  media.title = title;
-  media.src = url + (asset.image ? '' : '&focus');
-  return media;
-}
-
 export function historyPanel(file, rows, tracked, { run, track, compare }) {
   const box = dialog('Version history');
   box.append(element('small', file.path + ' · Current'));
@@ -56,40 +49,40 @@ export function historyPanel(file, rows, tracked, { run, track, compare }) {
   box.append(controls(add, toggle), element('small', 'Local snapshots · 8 MiB each, 30 per file, 500 or 128 MiB per project, 512 MiB total. Named versions are protected. Auto capture requires an open viewer.'));
   if (!rows.length) box.append(element('p', 'No earlier version was captured for this file.'));
   const select = options('Compare against', ['Current']);
-  for (const row of rows) select.add(new Option((row.name || 'Automatic') + ' · ' + new Date(row.time).toLocaleString(), row.id));
   if (rows.length) box.append(controls('Compare against', select));
-  rows.forEach(row => {
-    const label = row.name || 'Automatic';
-    const group = element('section');
-    group.append(element('strong', label), element('small', new Date(row.time).toLocaleString()));
-    const apply = action => run(action, row, '', box);
-    group.append(controls(
-      button('Preview', () => {
-        dialog(label).append(preview(file, label, row.url));
-      }),
-      button('Compare', () => {
-        const other = rows.find(r => r.id === select.value);
-        if (row === other) return select.focus();
-        box.close();
-        compare(row, other);
-      }),
-      button('Restore', () => apply('restore')),
-      button('Variant', () => apply('variant')),
-      button('Create variation', () => {
-        if (confirm('Create an independent project copy for your agent to reference?')) apply('variation');
-      }),
-      button('Name', () => {
-        const name = prompt('Version name · clear to unpin', row.name);
-        if (name !== null) run('rename', row, name, box);
-      }),
-      button('Reference', () => {
-        if (confirm('This snapshot is outside the project. Use Variant to make an accessible copy. Copy its local path instead?'))
-          copyReference('Reference: ' + JSON.stringify(row.source) + '\nTask: ', 'Version path copied');
-      }),
-      button('Delete', () => { if (confirm('Delete this saved version?')) apply('delete'); })
-    ));
+  for (const row of rows) {
+    const group = clone('version');
+    const label = row.name || 'Automatic', time = new Date(row.time).toLocaleString();
+    group.querySelector('strong').textContent = label;
+    group.querySelector('small').textContent = time;
+    group.querySelector('form').version = row;
+    select.add(new Option(label + ' · ' + time, row.id));
     box.append(group);
-  });
+  }
+  box.onsubmit = event => {
+    event.preventDefault();
+    const row = event.target.version;
+    const action = event.submitter.value;
+    if (action === 'preview') {
+      const label = row.name || 'Automatic';
+      return dialog(label).append(preview({ ...file, url: row.url, name: label }));
+    }
+    if (action === 'compare') {
+      const other = rows[select.selectedIndex - 1];
+      if (row === other) return select.focus();
+      box.close();
+      return compare(row, other);
+    }
+    if (action === 'reference') {
+      if (confirm('This snapshot is outside the project. Use Variant to make an accessible copy. Copy its local path instead?'))
+        copyReference('Reference: ' + JSON.stringify(row.source) + '\nTask: ', 'Version path copied');
+      return;
+    }
+    if (action === 'variation' && !confirm('Create an independent project copy for your agent to reference?')) return;
+    if (action === 'delete' && !confirm('Delete this saved version?')) return;
+    const name = action === 'rename' ? prompt('Version name · clear to unpin', row.name) : '';
+    if (name !== null) run(action, row, name, box);
+  };
 }
 
 export function element(tag, text, className) {
@@ -200,25 +193,6 @@ export function popupMenu(context, mod) {
   return popup;
 }
 
-export async function freezeVariant(frame, signal) {
-  if (frame.capturing) return;
-  const valid = () => frame.isConnected && !signal.aborted;
-  frame.capturing = true;
-  try {
-    const { still } = await import('./svg-export.js');
-    if (!valid()) return;
-    const image = await still(frame, 1440, signal);
-    if (valid()) {
-      image.comparisonStill = true;
-      frame.parentElement.replaceChildren(image);
-    }
-  } catch {
-    if (valid()) notify('Snapshot unavailable · Dynamic content may still change');
-  } finally {
-    frame.capturing = false;
-  }
-}
-
 // Focus and Compare share one device viewport. Grid handles placement and overlays.
 export function arrangeGallery(gallery, stage, selected, width, height, requested) {
   const available = Math.max(1, width - 24);
@@ -231,11 +205,10 @@ export function arrangeGallery(gallery, stage, selected, width, height, requeste
   const overlay = ['Slider','Opacity','Difference','Before / After'].includes(mode);
   const offset = Math.floor(stage.items.indexOf(selected) / 12) * 12;
   const items = mode === 'Switch' ? [selected] : stage.items.slice(offset, offset + 12);
-  for (const tile of stage.page ?? []) if (!items.includes(tile)) tile.classList.remove('variant');
+  for (const tile of stage.page) if (!items.includes(tile)) tile.classList.remove('variant');
   stage.page = items;
   $('#blend').hidden = !['Slider','Opacity'].includes(mode);
   $('#recover').hidden = !stage.origin;
-  $('#sync-scroll').hidden = !!stage.capture || mode === 'Switch';
   $('#flip').textContent = overlay ? 'Swap' : 'Next';
   gallery.classList.toggle('overlay', overlay);
   gallery.dataset.mode = mode;
@@ -253,9 +226,7 @@ export function arrangeGallery(gallery, stage, selected, width, height, requeste
     t.classList.add('variant');
     t.style.order = i;
     const individual = overlay ? w : stage.widths.get(t) || w;
-    const viewport = [individual, h, w].join('/');
-    if (t.comparisonViewport !== viewport && t.art.firstChild?.comparisonStill) t.art.replaceChildren();
-    t.comparisonViewport = viewport;
+    t.comparisonViewport = [individual, h, w].join('/');
     t.style.setProperty('--individual', individual + 'px');
     t.style.setProperty('--factor', Math.min(1, w / individual));
   }
@@ -273,18 +244,11 @@ export function syncReading(selected, items) {
 }
 
 export function presentation(items, start, done) {
-  const stage = element('dialog', null, 'stage');
-  stage.ariaLabel = 'Presentation';
-  const screen = element('div', null, 'screen');
-  const bar = element('div', null, 'panel');
+  const stage = clone('presentation');
+  const screen = stage.querySelector('.screen'), bar = stage.querySelector('form');
+  const color = bar.querySelector('input'), counter = bar.querySelector('span');
   let i = Math.max(0, items.indexOf(start)), timer;
-  const counter = element('span');
-  const color = element('input');
-  color.type = 'color';
-  color.ariaLabel = 'Custom background';
-  color.value = '#f9fafb';
-  const background = value => stage.style.backgroundColor = color.value = value;
-  color.oninput = () => background(color.value);
+  color.oninput = () => stage.style.backgroundColor = color.value;
   function show() {
     bar.classList.remove('quiet');
     clearTimeout(timer);
@@ -299,33 +263,31 @@ export function presentation(items, start, done) {
   function step(delta) {
     i = (i + delta + items.length) % items.length;
     const { asset } = items[i];
-    screen.replaceChildren(preview(asset, asset.name));
+    screen.replaceChildren(preview(asset));
     counter.textContent = (i + 1) + ' / ' + items.length;
     fit();
     show();
   }
-  function key(key) {
-    if (key === 'Escape') stage.close();
-    if (key === 'ArrowLeft') step(-1);
-    if (key === 'ArrowRight') step(1);
+  function key(value) {
+    if (value === 'Escape') stage.close();
+    if (value === 'ArrowLeft') step(-1);
+    if (value === 'ArrowRight') step(1);
   }
-  const full = () => {
+  function full() {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen?.().catch(() => {});
-  };
-  bar.append(button('‹', () => step(-1)), counter, button('›', () => step(1)),
-    button('Light', () => background('#f9fafb')), button('Dark', () => background('#1b1d22')), color,
-    button('⛶', full), button('Exit', () => stage.close()));
-  for (const [index, label] of [[0,'Previous design'], [2,'Next design'], [6,'Fullscreen']]) {
-    bar.children[index].title = bar.children[index].ariaLabel = label;
   }
-  stage.append(screen, bar);
-  document.body.append(stage);
-  stage.onmousemove = stage.ontouchstart = show;
+  bar.onsubmit = event => {
+    const { value } = event.submitter;
+    if (!value) return; // Exit uses the dialog's native submit behavior.
+    event.preventDefault();
+    if (value === 'fullscreen') return full();
+    if (value.startsWith('#')) stage.style.backgroundColor = color.value = value;
+    else key(value);
+  };
+  stage.onpointermove = stage.ontouchstart = show;
   stage.onkeydown = e => {
-    e.stopPropagation();
-    if (e.key === 'Escape') e.preventDefault();
-    if (e.target !== color || e.key === 'Escape') key(e.key);
+    if (e.target !== color && e.key !== 'Escape') key(e.key);
   };
   const events = new AbortController();
   const { signal } = events;
@@ -351,9 +313,8 @@ export function presentation(items, start, done) {
     if (!wasFull && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     done();
   };
-  stage.tabIndex = -1;
+  document.body.append(stage);
   stage.showModal();
-  stage.focus();
   step(0);
   if (!wasFull) full();
 }
@@ -399,30 +360,24 @@ function folderRow(path, depth, library, mod) {
   return row;
 }
 
-// Map order is also the canvas order. Collapsed branches need paths, not DOM nodes.
-export function renderExplorer(container, paths, previous, files, expanded, { ranks, compare, library, mod }) {
-  const children = Map.groupBy(paths, parentPath);
-  const folders = new Map(), rows = [];
-  const rank = path => ranks.get(path) ?? Infinity;
-  function visit(parent, show, depth) {
-    for (const path of (children.get(parent) ?? []).sort((a,b) => rank(a) - rank(b) || compare(a,b))) {
-      const open = show && expanded.has(path);
-      const row = show ? previous.get(path) ?? folderRow(path, depth, library, mod) : null;
-      folders.set(path, row);
-      if (row) {
-        const twist = row.querySelector('.disclosure');
-        if (twist.ariaExpanded !== String(open)) twist.ariaExpanded = open;
-        const label = row.querySelector('small'), count = files.get(path)?.length ?? 0;
-        if (label.textContent !== String(count)) label.textContent = count;
-        rows.push(row);
-      }
-      visit(path, open, depth + 1);
+export function renderExplorer(container, root, expanded, library, mod) {
+  const rows = [];
+  function visit(group, depth) {
+    for (const child of group.children) {
+      const { path, files } = child;
+      const row = child.row ??= folderRow(path, depth, library, mod);
+      const open = expanded.has(path);
+      const twist = row.querySelector('.disclosure');
+      if (twist.ariaExpanded !== String(open)) twist.ariaExpanded = open;
+      const label = row.querySelector('small');
+      if (label.textContent !== String(files.length)) label.textContent = files.length;
+      rows.push(row);
+      if (open) visit(child, depth + 1);
     }
-    if (show) for (const tile of files.get(parent) ?? []) rows.push(tile.tree ??= fileRow(tile, depth));
+    for (const tile of group.files) rows.push(tile.tree ??= fileRow(tile, depth));
   }
-  visit('', true, 0);
+  visit(root, 0);
   reconcileRows(container, rows);
-  return folders;
 }
 
 export function renderSections(container, groups, searching, folderLabel) {
@@ -450,7 +405,10 @@ export function renderSections(container, groups, searching, folderLabel) {
 function reconcileRows(container, rows) {
   const keep = new Set(rows);
   const active = container.contains(document.activeElement) && document.activeElement;
-  for (const row of [...container.children]) if (!keep.has(row)) row.remove();
+  for (const row of [...container.children]) if (!keep.has(row)) {
+    if (row.matches('.collection')) row.firstElementChild.ariaPressed = false;
+    row.remove();
+  }
   let next = container.firstElementChild;
   for (const row of rows) {
     if (row !== next) container.insertBefore(row, next);

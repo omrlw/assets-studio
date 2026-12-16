@@ -34,6 +34,34 @@
       <div class="art"></div>
     </div>
   </template>
+  <template id="version">
+    <section>
+      <strong></strong>
+      <small></small>
+      <form class="row">
+        <button value="preview">Preview</button>
+        <button value="compare">Compare</button>
+        <button value="restore">Restore</button>
+        <button value="variant">Variant</button>
+        <button value="variation">Create variation</button>
+        <button value="rename">Name</button>
+        <button value="reference">Reference</button>
+        <button value="delete">Delete</button>
+      </form>
+    </section>
+  </template>
+  <template id="comment">
+    <div class="comment">
+      <input type="checkbox">
+      <button value="locate"></button>
+      <div>
+        <button value="edit">Edit</button>
+        <button value="resolve">Resolve</button>
+        <button value="reassign">Reassign</button>
+        <button value="more" aria-label="Note actions" aria-haspopup="menu">…</button>
+      </div>
+    </div>
+  </template>
   <template id="resize-handles">
       <button data-resize="x" aria-label="Resize width" title="Drag to resize width · Double-click to reset"></button>
       <button data-resize="y" aria-label="Resize height" title="Drag to resize height · Double-click to reset"></button>
@@ -55,7 +83,7 @@
       <button class="remove-folder"><svg aria-hidden="true"><use href="#bin"/></svg></button>
     </div>
   </template>
-  <main>
+  <main data-tool="cursor">
     <aside id="sidebar" class="panel" aria-label="Asset library">
       <div class="brand">
         <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -236,6 +264,21 @@
     <p id="feedback" role="status"></p>
   </main>
   <div id="drag" class="panel" hidden aria-hidden="true"><span></span><b></b><small></small></div>
+  <template id="presentation">
+    <dialog class="stage" aria-label="Presentation" autofocus>
+      <div class="screen"></div>
+      <form class="panel" method="dialog">
+        <button value="ArrowLeft" aria-label="Previous design" title="Previous design">‹</button>
+        <span aria-live="polite"></span>
+        <button value="ArrowRight" aria-label="Next design" title="Next design">›</button>
+        <button value="#f9fafb">Light</button>
+        <button value="#1b1d22">Dark</button>
+        <input type="color" value="#f9fafb" aria-label="Custom background">
+        <button value="fullscreen" aria-label="Fullscreen" title="Fullscreen">⛶</button>
+        <button>Exit</button>
+      </form>
+    </dialog>
+  </template>
   <dialog id="guide" aria-labelledby="guide-title">
     <form method="dialog"><h2 id="guide-title">How Open Canvas works</h2><button title="Close"><svg><use href="#close"/></svg></button></form>
     <div class="illustration" aria-hidden="true"></div>

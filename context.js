@@ -99,12 +99,12 @@ function bindDraft(box, text, key, generate) {
   return refresh;
 }
 
-function editor(box, key, generate, links, selectedText = () => false) {
+function editor(box, key, generate, links, selectedText) {
   const text = element('textarea');
   text.ariaLabel = 'Edit prompt';
   const stats = element('small');
   const warnings = element('small', '', 'caution');
-  const value = () => selectedText() ? text.value.slice(text.selectionStart, text.selectionEnd) : text.value;
+  const value = () => selectedText?.() ? text.value.slice(text.selectionStart, text.selectionEnd) : text.value;
   const refresh = bindDraft(box, text, key, generate);
   const send = button('Copy', async () => {
     const content = value();
@@ -129,11 +129,16 @@ function editor(box, key, generate, links, selectedText = () => false) {
   }
   text.oninput = count;
   text.onchange = event => event.stopPropagation();
-  text.onselect = () => { if (selectedText()) count(); };
+  text.onselect = () => { if (selectedText?.()) count(); };
   const reset = button('Reset', () => { refresh(true); count(); });
   box.append(text, warnings, controls(stats, reset, send));
   describe();
-  return nextKey => { refresh(false, nextKey); describe(); };
+  function update(nextKey) {
+    refresh(false, nextKey);
+    describe();
+  }
+  box.onchange = () => update();
+  return update;
 }
 
 function checkbox(container, name) {
@@ -182,9 +187,8 @@ export function previewPrompt(chosen, notes, saved) {
     const prompt = promptText(chosen, notes, detailed, Math.min(2, conversation.selectedIndex));
     return [contextText(extra(), detailed, 'Reference:'), prompt].filter(Boolean).join('\n\n');
   };
-  const update = editor(box, draftKey('edit', links, notes.map(n => n.path)), generate,
+  editor(box, draftKey('edit', links, notes.map(n => n.path)), generate,
     () => [...links,...extra()], () => conversation.selectedIndex === 3);
-  box.onchange = () => update();
 }
 
 export function variationPrompt(links, saved, paths, destination) {
@@ -201,8 +205,8 @@ export function variationPrompt(links, saved, paths, destination) {
     return [contextText(links, false, 'Reference:'), contextText(extra(), false, 'Additional reference:'),
       request + ' in ' + JSON.stringify(folder.value) + '. Preserve the originals.', 'Task: '].filter(Boolean).join('\n\n');
   }
-  const update = editor(box, draftKey('variation', links), generate, () => [...links,...extra()]);
-  box.onchange = count.oninput = () => update();
+  editor(box, draftKey('variation', links), generate, () => [...links, ...extra()]);
+  count.oninput = box.onchange;
 }
 
 export function referenceBuilder(links, selection = []) {
@@ -232,12 +236,11 @@ export function referenceBuilder(links, selection = []) {
   }
   const key = () => draftKey('reference', targets(), selection);
   const update = editor(box, key(), generate, targets);
-  box.onchange = () => update();
 }
 
 export function designProperties(values, link, add) {
   const box = dialog('Design properties');
-  const css = [], vars = [], source = [], selected = new Set();
+  const css = [], vars = [], source = [];
   box.append(element('small', link.file + ' · ' + link.target),
     element('small', 'Click a value to copy it. Check properties to choose which styles go to your chat.'));
   for (const [raw,value] of values) {
@@ -248,24 +251,29 @@ export function designProperties(values, link, add) {
     if (!declared && variable && !vars.length) box.append(element('h3', 'CSS variables'));
     const line = key + ': ' + value + ';';
     (declared ? source : variable ? vars : css).push(line);
-    const row = button('', () => copy(value, 'Value copied'));
-    row.className = 'property';
+    const row = element('button', null, 'property');
+    row.value = value;
     row.title = 'Copy ' + key;
     row.append(element('span', key), element('code', value));
     if (CSS.supports('color', value)) row.style.setProperty('--swatch', value);
     const check = element('input');
     check.type = 'checkbox';
     check.ariaLabel = 'Include ' + key;
-    check.onchange = () => check.checked ? selected.add(line) : selected.delete(line);
+    check.value = line;
     const item = element('div', null, 'property-line');
     item.append(check,row);
     box.append(item);
   }
-  const style = () => (selected.size ? [...selected] : css).join('\n');
-  const styled = () => ({
-    ...link,
-    style: selected.size ? style() : css.filter(line => /^(background-color|color|font-size|font-weight|border-radius|fill|stroke):/.test(line)).join('\n')
-  });
+  box.onclick = ({ target }) => {
+    const property = target.closest('.property');
+    if (property) copy(property.value, 'Value copied');
+  };
+  function style(fallback = css) {
+    const chosen = Array.from(box.querySelectorAll(':checked'), input => input.value);
+    return (chosen.length ? chosen : fallback).join('\n');
+  }
+  const relevant = css.filter(line => /^(background-color|color|font-size|font-weight|border-radius|fill|stroke):/.test(line));
+  const styled = () => ({ ...link, style: style(relevant) });
   const footer = controls(button('Copy CSS', () => copy(style(), 'CSS copied')),
     button('Variables', () => copy(vars.join('\n'), 'Variables copied')),
     button('Relevant CSS', () => copy(source.length ? source.join('\n') : style(), 'Styles copied')),

@@ -1,0 +1,31 @@
+Empieza con el agente de Figma Design en Auto y esfuerzo alto si aparece en tu selector. Así puedes iterar sobre frames, componentes y Auto Layout editables. Adjunta las cuatro capturas y pega el prompt. Para probar el comportamiento real de zoom, arrastre y portapapeles, lleva después el frame elegido a Figma Make y usa Claude Sonnet 4.5 si está disponible o el modelo predeterminado. La selección depende del plan y la configuración de IA.
+https://help.figma.com/hc/en-us/articles/36400680326551-Choose-an-AI-model-in-Figma-Make-or-with-the-Figma-agent
+
+PROMPT PARA FIGMA DESIGN
+
+Rediseña la interfaz de escritorio de Open Canvas en Figma Design. Crea frames editables y un prototipo navegable. Usa inglés para los controles y español para explicar decisiones. Trabaja sobre el producto que muestran las cuatro capturas adjuntas. Las tarjetas ilustradas de Lima son archivos del usuario y deben conservar su aspecto. Rediseña todo lo que las rodea.
+
+QUÉ HACE EL PRODUCTO
+Una persona trabaja con un agente en un chat externo y mantiene Open Canvas al lado. Abre una carpeta local. Cuando el agente guarda HTML o SVG, el lienzo lo muestra y actualiza en vivo. La persona compara propuestas, prueba controles, señala un elemento y copia su referencia para pedir un cambio en el chat. Los archivos son la fuente de verdad. El visor funciona sin cuenta, nube ni modelo integrado. No añadas un chat, un generador, colaboración en línea ni un editor de propiedades permanente.
+
+DIRECCIÓN VISUAL
+Toma como referencia el espacio de trabajo de Kite (https://kite.new/), especialmente la relación entre lienzo, herramientas compactas y acciones que aparecen junto a la selección. Dale identidad propia a Open Canvas. Busca la precisión de una herramienta de escritorio que pueda permanecer abierta ocho horas. Fondo gris papel, superficies blancas, texto grafito, un azul cobalto para foco, selección y acción principal. Prueba Inter a 13 px para controles y 12 px para metadatos. Usa iconos de 16 px con trazo consistente, objetivos de al menos 32 px, espaciado en múltiplos de 4, bordes sutiles y sombra solo para elementos superpuestos. Evita degradados decorativos, tarjetas anidadas y una cápsula por control. El color de las obras debe dominar.
+
+PRIMERA DECISIÓN
+Empieza por la captura 02. Explora dos composiciones del mismo lienzo a 1440 × 900 con idéntico contenido y escala. A agrupa archivo, modos y acciones en una barra superior continua con explorador plegable. B deja la ruta arriba, sitúa los modos en una paleta inferior y acerca las acciones al título seleccionado. Evalúa cuánto espacio útil queda, si se entiende el modo activo y si la barra tapa algún diseño. Elige una y desarrolla únicamente esa dirección. Prioriza que funcione a 760 × 900 junto al chat. En ese ancho superpón el explorador bajo demanda y conserva visibles el modo y la acción principal.
+
+RECORRIDO A PROTOTIPAR
+1. Inicio vacío (01). Ofrece un ejemplo editable y Copy prompt. Indica que se pega en el agente externo. Mantén Import files como alternativa. Simula la llegada del primer archivo con un estado separado para que copiar nunca parezca generar el diseño.
+2. Canvas (02). Muestra Coast.html, Dunes.html y Harbor.html, búsqueda, carpetas, Notes y Live sync. Distingue con claridad el título seleccionable del contenido interactivo. Cursor (V) permite probar el interruptor Day/Night. Select (S) permite señalarlo sin cambiar el clima. Haz comprensible la diferencia sin depender de los atajos ni solo del color.
+3. Compare (03). Al seleccionar los títulos Coast y Dunes, muestra “2 selected” y Compare (C). Abre ambas vistas a igual escala y marca la activa. Permite cambiar de Grid a Slider. Deja Opacity y Difference en el menú de vista. Esc devuelve al mismo zoom y posición. Conserva Focus para abrir una sola pieza.
+4. Selección precisa (04). En Select, pulsa el interruptor de Dunes. Resalta solo ese botón, coloca la etiqueta fuera de su área y muestra “Dunes.html · #mode”. Separa visualmente la selección del archivo de la selección interna. Copy to AI debe copiar en un clic. El menú adjunto permite Edit prompt, Copy as reference y Create variation. Muestra una confirmación breve “Copied · Paste in your chat”. Nunca simules que se envió al agente.
+5. Cierra el ciclo. Simula un guardado externo que mejora el contraste del interruptor y conserva la cámara. V vuelve a Cursor y permite probar el resultado. Incluye una nota anclada con N y un acceso contextual a versiones. Conserva zoom, mano, pausa, Grouped/Free, exportación y descarga sin darles a todos la misma jerarquía.
+
+ENTREGA Y PRUEBA
+Usa Auto Layout, variables semánticas y componentes reutilizables para la barra, el explorador, el título de archivo, los modos, los menús y la confirmación. Incluye estados normal, hover, foco de teclado, activo y deshabilitado. Contraste mínimo 4.5:1 en texto normal. Conecta los pasos con clics visibles. Si alguna acción requiere código, representa sus estados y documenta qué se simula fuera de los frames. Entrega también el lienzo y la selección a 760 px.
+
+Valida el prototipo con esta tarea sin pistas: “Compara Coast y Dunes. Pide al agente que mejore el contraste del botón de Dunes sin activarlo. Luego prueba el cambio”. Comprueba si se puede identificar qué se copiará, completar la copia en un clic tras seleccionar y volver sin perder el punto de trabajo. Explica tres decisiones con la fricción observada y cómo comprobarías la mejora.
+
+SEGUNDO PROMPT PARA FIGMA MAKE
+
+A partir del frame adjunto, implementa solo el flujo de comparar, seleccionar y copiar. Respeta los tamaños y estilos. Conecta V, S, C y Esc. En Cursor, Day/Night cambia la tarjeta. En Select, el mismo clic solo marca #mode. Copy to AI copia “Dunes.html · #mode” al portapapeles. Si el navegador bloquea la copia, muestra el texto seleccionable. Simula el guardado local con datos de ejemplo y conserva el zoom. No hagas peticiones externas.

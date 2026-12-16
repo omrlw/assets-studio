@@ -19,6 +19,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { basename, dirname, extname, join, sep } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { once } from 'node:events';
 
 const host = '127.0.0.1';
 const script = name => fs.readFileSync(join(import.meta.dirname, name), 'utf8');
@@ -63,9 +64,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   // On Windows, Node 22 can report dev=0 for lstat but a volume ID for fstat.
   const device = stat => (process.platform === 'win32' ? 0n : stat.dev);
 
-  function version(stat) {
-    return '?v=' + [device(stat), stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join('-');
-  }
+  const version = stat => '?v=' + [device(stat), stat.ino, stat.mtimeNs, stat.ctimeNs, stat.size].join('-');
 
   const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0);
 
@@ -183,11 +182,10 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     return source;
   }
 
-  async function existingEntry(target) {
-    try {
-      return await lstat(target);
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+  async function existingEntry(target, scanning = false) {
+    try { return await lstat(target, { bigint: true }); }
+    catch (error) {
+      if (error.code !== 'ENOENT' && !(scanning && error.code === 'ENOTDIR')) throw error;
     }
   }
 
@@ -198,7 +196,6 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     const original = restore ? originalFolder(from) : from;
     if (!original || /^\.trash(\/|$)/i.test(original)) throw new VersionConflict();
     const prefix = original.slice(0, original.lastIndexOf('/') + 1);
-    const name = original.slice(prefix.length);
     let next;
     if (restore) {
       await checkedParent(prefix, true);
@@ -208,7 +205,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
       const parent = await checkedParent('.trash/' + prefix, true);
       const id = '.folder-' + randomUUID();
       await mkdir(join(parent, id));
-      next = '.trash/' + prefix + id + '/' + name;
+      next = '.trash/' + prefix + id + '/' + basename(original);
     }
     const target = join(directory, next);
     try {
@@ -534,11 +531,11 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     const name = basename(path);
     const extension = extname(name);
     const format = extension.slice(1).toLowerCase();
-    if (
-      ['jpg', 'jpeg', 'webp', 'png'].includes(format) &&
-      (await realpath(join(directory, path))) === join(directory, path)
-    ) {
-      return { path, name, title: basename(name, extension), url, format, image: true };
+    const asset = { path, name, url, format };
+    if (['jpg', 'jpeg', 'webp', 'png'].includes(format)) {
+      const source = join(directory, path);
+      if (await realpath(source) !== source) return files.has(path) ? { path } : undefined;
+      return { ...asset, title: basename(name, extension), image: true };
     }
     const text = await readVersion({ path, url }, async file => {
       const header = headers.pop() ?? Buffer.allocUnsafe(16 * 1024);
@@ -555,9 +552,7 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     });
     if (text === undefined) return files.has(path) ? { path } : undefined;
     if (format === 'md') {
-      const partial = stat.size > 4096n;
-      const excerpt = partial ? text.slice(0, 4096) : text;
-      return { path, name, title: name.slice(0, -8), url, format, excerpt, partial };
+      return { ...asset, title: name.slice(0, -8), excerpt: text.slice(0, 4096), partial: stat.size > 4096n };
     }
     const title =
       titleTag(text, format)?.[3].trim().replaceAll('&amp;', '&') || basename(name, extension).replace(/[-_]/g, ' ');
@@ -568,35 +563,24 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     const dynamic = scripted || animated || graphics;
     const liveSVG = format === 'svg' && (dynamic || /:hover|:active|:focus/i.test(text));
     const svgRoot = format === 'svg' && text.match(/<svg\b[^>]*>/i)?.[0];
-    const viewBox =
-      svgRoot &&
-      svgRoot
-        .match(/\bviewBox\s*=\s*["']([^"']+)/i)?.[1]
-        .trim()
-        .split(/[\s,]+/)
-        .map(Number);
-    const dimensions =
-      viewBox?.length === 4 && viewBox.slice(2).every(n => Number.isFinite(n) && n > 0) ? viewBox.slice(2) : null;
+    const viewBox = svgRoot && svgRoot.match(/\bviewBox\s*=\s*["']([^"']+)/i)?.[1];
+    const values = viewBox && viewBox.trim().split(/[\s,]+/).map(Number);
+    const dimensions = values?.length === 4 && values.slice(2);
     return {
-      path,
-      name,
+      ...asset,
       title: title.slice(0, 512),
       heavy: stat.size > 512000n || graphics || /requestAnimationFrame/i.test(text),
       ...(dynamic && { dynamic: graphics ? 'graphics' : scripted ? 'script' : 'animation' }),
       ...(/@media|@container|\b(?:vw|vh|clamp)\b/i.test(text) && { responsive: true }),
-      url,
-      format,
       ...(liveSVG && { liveSVG }),
-      ...(dimensions && { dimensions })
+      ...(dimensions && dimensions.every(n => Number.isFinite(n) && n > 0) && { dimensions })
     };
   }
 
   // Queue children in the same batch. Map iteration visits each path once.
   async function refresh(path, batch, folders) {
     const source = join(directory, path);
-    const stat = await lstat(source, { bigint: true }).catch(error => {
-      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
-    });
+    const stat = await existingEntry(source, true);
     if (stat?.isFile() && isDesign(path)) {
       if (folderNames.has(path)) folders.set(path, false);
       return inspect(path, stat, batch.get(path));
@@ -622,8 +606,8 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   // A missing directory may be the only event for all files removed inside it.
   function inFolder(path, folders) {
     if (folders.has('')) return true;
-    for (let i = path.indexOf('/'); i !== -1; i = path.indexOf('/', i + 1)) {
-      if (folders.has(path.slice(0, i))) return true;
+    for (let parent = parentPath(path); parent; parent = parentPath(parent)) {
+      if (folders.has(parent)) return true;
     }
     return false;
   }
@@ -655,7 +639,6 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
     const changes = [];
     let delay = 20;
     const paths = batch.entries();
-    let consumed = 0;
     async function scan([path, retry]) {
       try {
         const asset = await refresh(path, batch, folders);
@@ -669,16 +652,11 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
       }
     }
     // Each directory can append descendants to this batch. Drain in bounded waves.
-    while (!closed) {
-      const wave = [];
-      while (wave.length < 12 && consumed < batch.size) {
-        const entry = paths.next();
-        if (entry.done) break;
-        wave.push(scan(entry.value));
-        consumed++;
-      }
-      if (!wave.length) break;
-      await Promise.all(wave);
+    let consumed = 0;
+    while (!closed && consumed < batch.size) {
+      const length = Math.min(12, batch.size - consumed);
+      await Promise.all(Array.from({ length }, () => scan(paths.next().value)));
+      consumed += length;
       // Let new viewers paint an initial group without splitting live updates.
       if (initial && changes.length >= 48 && batch.size > 96) {
         publish(changes.splice(0), new Map(folders));
@@ -974,13 +952,11 @@ export async function startCanvas({ directory, prefix, port = 59521, historyRoot
   }
 
   try {
-    await new Promise((resolve, reject) => {
-      server.once('error', error => {
-        if (error.code !== 'EADDRINUSE' || !port) return reject(error);
-        server.once('error', reject);
-        server.listen(0, host);
-      });
-      server.listen(port, host, resolve);
+    server.listen(port, host);
+    await once(server, 'listening').catch(error => {
+      if (error.code !== 'EADDRINUSE' || !port) throw error;
+      server.listen(0, host);
+      return once(server, 'listening');
     });
   } catch (error) {
     close();

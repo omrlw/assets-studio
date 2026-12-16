@@ -42,8 +42,7 @@ const captureMode = location.search?.endsWith('&capture');
 let canvasMode = captureMode || location.search?.endsWith('&run');
 // Notes and Select load an inspection frame. Keep its starting point in sync
 // with native page scrolling before the switch. Inspection has its own listener.
-const paused = new WeakSet();
-let inspecting = !canvasMode;
+let paused = [], inspecting = !canvasMode;
 function reportScroll() {
   send({ reading: { x: scrollX, y: scrollY } });
 }
@@ -51,32 +50,30 @@ if (canvasMode) addEventListener('scroll', reportScroll);
 addEventListener('message', ({ source, origin, data, ports }) => {
   if (source !== parent || origin !== location.origin || !data) return;
   if (data.capture === 'still' && ports[0]) return sendStill(ports[0], data.limit);
-  if (typeof data.canvasMode === 'boolean') canvasMode = data.canvasMode;
-  if (typeof data.autoFit === 'boolean') {
+  if (data.preview) {
+    const auto = data.preview === 'auto';
+    canvasMode = auto || data.preview === 'fixed';
     // Keep scrolling available for viewport-relative and overlong pages.
-    if (data.autoFit && sheet.cssRules.length === 1) sheet.insertRule('html{scrollbar-width:none!important}', 1);
-    if (!data.autoFit && sheet.cssRules.length > 1) sheet.deleteRule(1);
-    if (data.measure) visualReady().then(() => measureContent());
+    if (auto && sheet.cssRules.length === 1) sheet.insertRule('html{scrollbar-width:none!important}', 1);
+    if (!auto && sheet.cssRules.length > 1) sheet.deleteRule(1);
+    if (auto && data.measure) visualReady().then(() => measureContent());
+    if (data.preview === 'paused') {
+      paused = document.getAnimations().filter(animation => animation.playState === 'running');
+      for (const animation of paused) animation.pause();
+    } else if (paused.length) {
+      for (const animation of paused) if (animation.playState === 'paused') animation.play();
+      paused = [];
+    }
+    return;
   }
   if (data.recheck) measureContent(true);
-  if (data.inspect === 'restore' && !inspecting) scrollTo(data.x, data.y);
+  if (data.inspect === 'restore') return scrollTo({ left: data.x, top: data.y, behavior: 'instant' });
   if (!inspecting && typeof data.activate === 'string') {
     inspecting = true;
     removeEventListener('scroll', reportScroll);
     const script = document.createElement('script');
     script.textContent = data.activate;
     document.head.append(script);
-  }
-  if (typeof data.paused === 'boolean') {
-    for (const animation of document.getAnimations()) {
-      if (data.paused && animation.playState === 'running') {
-        animation.pause();
-        paused.add(animation);
-      } else if (!data.paused && paused.has(animation)) {
-        animation.play();
-        paused.delete(animation);
-      }
-    }
   }
 });
 // A design may own keyboard focus after a click. Native selections and

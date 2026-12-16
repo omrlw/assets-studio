@@ -1,6 +1,6 @@
 import { download, write as writeClipboard } from './clipboard.js';
 import { notify } from './workspace.js';
-import { frameEvent, requestFrame, sourceText } from './rendering.js';
+import { artSize, preview, frameEvent, requestFrame, sourceText } from './rendering.js';
 
 const round = n => Math.round(n * 1000) / 1000;
 const px = value => parseFloat(value) || 0;
@@ -27,10 +27,8 @@ async function editableSVG(source, width, height) {
   frame.src = 'measure';
   Object.assign(frame.style, { position: 'fixed', visibility: 'hidden', border: '0', width: width + 'px', height: height + 'px' });
   try {
-    await new Promise(resolve => {
-      frame.onload = resolve;
-      document.body.append(frame);
-    });
+    document.body.append(frame);
+    await frameEvent(frame, 'load');
     const doc = frame.contentDocument;
     doc.replaceChild(doc.importNode(source.documentElement, true), doc.documentElement);
     const style = doc.createElement('style');
@@ -286,7 +284,8 @@ function visible(canvas) {
   return false;
 }
 
-export async function still(frame, limit = 512, signal) {
+async function still(frame, limit, signal) {
+  if (frame.onload) await frameEvent(frame, 'load', signal);
   const width = frame.clientWidth, height = frame.clientHeight;
   if (!width || !height) throw Error('Missing viewport');
   const changed = () => signal?.aborted || !frame.isConnected || width !== frame.clientWidth || height !== frame.clientHeight;
@@ -305,23 +304,25 @@ export async function still(frame, limit = 512, signal) {
   throw Error('Transparent capture');
 }
 
-async function executed(asset, width, height, limit, signal, reading) {
-  signal?.throwIfAborted();
-  const frame = document.createElement('iframe');
-  frame.sandbox = 'allow-scripts';
-  Object.assign(frame, { width, height, tabIndex: -1, inert: true, className: 'capture-frame', src: asset.url + '&capture' });
-  try {
-    document.body.append(frame);
-    await frameEvent(frame, 'load', signal);
-    if (reading) frame.contentWindow.postMessage({ inspect: 'restore', ...reading }, '*');
-    return await still(frame, limit, signal);
-  } finally {
-    frame.remove();
+// Export, comparison and Canvas use the mounted document whenever possible.
+// Only a thumbnail may substitute static HTML for the current rendered state.
+export async function renderCanvas(tile, source, signal, request) {
+  const { asset, reading } = tile;
+  const { limit = 4096, comparison } = request ?? {};
+  const thumbnail = request && !comparison;
+  const frame = tile.art.firstElementChild;
+  if (!request && frame?.comparisonStill) return frame;
+  if (frame?.contentWindow) {
+    try { return await still(frame, limit, signal); }
+    catch (error) {
+      if (comparison || !frame.isConnected || (!thumbnail && asset.dynamic !== 'graphics')) throw error;
+      signal?.throwIfAborted();
+    }
   }
-}
-
-export async function thumbnail(asset, width, height, limit, signal, reading) {
-  if (!asset.heavy && !asset.dynamic && !asset.responsive && !reading?.y && !reading?.x && asset.format === 'html') {
+  if (comparison) throw Error('Comparison changed');
+  if (asset.format === 'svg' && !asset.dynamic) return raster(source ?? await sourceText(asset, signal), limit);
+  const [width, height] = artSize(tile);
+  if (thumbnail && !asset.heavy && !asset.dynamic && !asset.responsive && !reading?.y && !reading?.x && asset.format === 'html') {
     const source = await sourceText(asset, signal);
     signal.throwIfAborted();
     if (source.length < 2e6 && !/<(?:canvas|script)\b|\bon\w+\s*=|@(?:keyframes|media)|\banimation\s*:/i.test(source)) {
@@ -331,23 +332,17 @@ export async function thumbnail(asset, width, height, limit, signal, reading) {
       } catch { /* Retry in the sandbox. */ }
     }
   }
-  return executed(asset, width, height, limit, signal, reading);
-}
-
-export async function renderCanvas(tile, source, signal) {
-  const { art, asset, reading } = tile;
-  const frame = art.firstElementChild;
-  if (frame?.comparisonStill) return frame;
-  if (frame?.contentWindow) {
-    try { return await still(frame, 4096, signal); }
-    catch (error) {
-      if (!frame.isConnected || asset.dynamic !== 'graphics') throw error;
-      return executed(asset, frame.clientWidth, frame.clientHeight, 4096, signal, reading);
-    }
+  signal?.throwIfAborted();
+  const temporary = preview(asset, 'capture');
+  Object.assign(temporary, { width, height, tabIndex: -1, inert: true, className: 'capture-frame' });
+  try {
+    document.body.append(temporary);
+    await frameEvent(temporary, 'load', signal);
+    if (reading) temporary.contentWindow.postMessage({ inspect: 'restore', ...reading }, '*');
+    return await still(temporary, limit, signal);
+  } finally {
+    temporary.remove();
   }
-  if (asset.format === 'html' || asset.dynamic)
-    return executed(asset, Math.round(tile.w / tile.scale), Math.round(tile.h / tile.scale), 4096, signal, reading);
-  return raster(source ?? await sourceText(asset, signal), 4096);
 }
 
 function serialize(svg, asset) {

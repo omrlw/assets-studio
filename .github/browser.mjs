@@ -799,10 +799,23 @@ async function reviewTools(page, first, directory) {
   assert.equal(await page.locator('.variant iframe').count(), 2);
   await page.selectOption('#comparison', 'Slider');
   await page.locator('#blend').waitFor();
+  // Resume in the same turn, while the stills are still pending.
+  const documents = await page.locator('.variant iframe').elementHandles();
+  await page.locator('#playback').evaluate(button => {
+    button.click();
+    button.click();
+  });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  assert(await page.evaluate(frames => frames.every(frame => frame.isConnected), documents));
   await page.locator('#playback').click();
   await page.waitForFunction(() => document.querySelectorAll('.variant canvas').length === 2);
+  const snapshots = await page.locator('.variant canvas').elementHandles();
+  await page.selectOption('#device', '390');
+  await page.waitForFunction(old => old.every(canvas => !canvas.isConnected) &&
+    document.querySelectorAll('.variant canvas').length === 2, snapshots);
   await page.locator('#playback').click();
   await page.waitForFunction(() => document.querySelectorAll('.variant iframe').length === 2);
+  await page.selectOption('#device', '0');
   await key('Escape');
   await page.locator('.variant').waitFor({ state: 'detached' });
   await review('Present selection');
