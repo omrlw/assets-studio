@@ -1,14 +1,14 @@
 [Open Canvas](../README.md) · [Setup](setup.md) · [Canvas](canvas.md) · [Review](review.md) · [Development](development.md)
 
-# Setup
+# Install Open Canvas
 
 [Desktop releases](https://github.com/omrlw/open-canvas/releases/latest) · [Terminal](#terminal) · [Start from chat](#start-from-chat)
 
-The screenshots show the source checkout. The v2.4.1 release has an earlier toolbar. Open the same project folder in your agent and Open Canvas.
+The screenshots show the source checkout. In v2.4.1, the toolbar uses an earlier layout. The shortcuts C (Compare), S (Select) and V (Cursor) work in both. Open the same project folder in your agent and Open Canvas.
 
 ## Windows
 
-1. [Download the Windows x64 installer](https://github.com/omrlw/open-canvas/releases/latest/download/OpenCanvasSetup.exe) and choose **Install and open**. It installs the app and its private Node runtime for your Windows account and adds **Open Canvas** to Start.
+1. [Download the Windows x64 installer](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvasSetup.exe) and choose **Install and open**. It installs the app and its private Node runtime for your Windows account and adds **Open Canvas** to Start.
 2. Choose **Open folder…**, drop a project folder on the window or select a recent project. Use **Copy link** for the browser inside Codex or **Open in browser** for your default browser.
 3. Open the **same folder** in Codex, Claude Code or another agent with file access. On the empty canvas, keep the Lima weather card example or type your own idea. Click **Copy prompt** and paste it in chat. Open Canvas adds the current destination and saving rules. **Import files** also lets you start with an existing design.
 4. Keep the app minimized while you work. **Stop**, switching projects or closing the app stops the current server. Closing a browser tab leaves it running.
@@ -48,19 +48,7 @@ The command prints a local link and opens your browser in an interactive termina
 
 ## Start from chat
 
-Use an agent with terminal and file access in a project with the [terminal prerequisites](#terminal). Replace the design request with your own.
-
-```text
-Run this here in the background and
-send me the local URL.
-npx --yes github:omrlw/open-canvas#v2.4.1
-
-Create three Lima weather cards with
-sample data and a day/night toggle.
-Save each as standalone HTML in assets/.
-```
-
-If the viewer is already running, send just the design request. The viewer never calls a model.
+In an agent with file and terminal access, paste the [setup prompt](../README.md#get-started) from your project root. It uses the [terminal prerequisites](#terminal) and requests a local URL. If the agent cannot keep a background process running, use a separate terminal. For an existing session, ask only for the designs. See [examples for local coding agents](examples/README.md).
 
 ## Opening existing work
 
