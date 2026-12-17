@@ -20,7 +20,7 @@ if ($productVersion -notmatch '^\d+\.\d+\.\d+\.0$') { throw 'Expected a numeric 
 $flags = @('/nologo','/optimize+','/target:winexe','/win32icon:desktop\Canvas.ico','/codepage:65001','/win32manifest:dist\app.manifest')
 $wpf = Join-Path (Split-Path -Parent $compiler) 'WPF'
 $flags += @("/lib:$wpf", '/r:WindowsBase.dll', '/r:PresentationCore.dll', '/r:PresentationFramework.dll', '/r:System.Xaml.dll',
-            '/resource:desktop\Window.xaml,Window.xaml', '/resource:desktop\Welcome.png,Welcome.png')
+            '/resource:desktop\Window.xaml,Window.xaml', '/resource:desktop\Canvas.ico,Canvas.ico')
 if ($Stage -ne 'Installer') {
     & $compiler @flags "/out:$destination\Open Canvas.exe" desktop\Canvas.cs desktop\Shell.cs dist\Version.cs
     if ($LASTEXITCODE) { throw 'Launcher compilation failed' }

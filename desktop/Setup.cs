@@ -13,12 +13,11 @@ sealed class Setup : Shell {
         string target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                      "Programs", "Open Canvas");
         window.Title = "Install Open Canvas";
-        Label("Headline").Text = "Install Open Canvas";
-        Label("Intro").Text = "Preview designs from your AI chat in your browser. The app runs locally and adds a shortcut to Start for this account.";
+        Label("Intro").Text = "Only for your Windows account.";
         Label("PickLabel").Text = "Install and open";
         Show("PickIcon", false);
-        Label("DropHint").Text = "Close Open Canvas before updating.";
-        Status("Install location · " + target);
+        Label("Headline").Text = "Install Open Canvas";
+        Button("Pick").ToolTip = target;
         Show("Cancel", true);
         Button("Cancel").Click += delegate { window.Close(); };
         Button("Pick").Click += async delegate {
@@ -38,6 +37,11 @@ sealed class Setup : Shell {
     }
 
     static void Install(string target) {
+        System.Threading.EventWaitHandle running;
+        if (System.Threading.EventWaitHandle.TryOpenExisting(@"Local\OpenCanvas.Show", out running)) {
+            running.Dispose();
+            throw new IOException("Quit Open Canvas from the system tray before updating.");
+        }
         Directory.CreateDirectory(Path.Combine(target, "src"));
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("canvas.zip"))
         using (var bundle = new ZipArchive(stream)) {

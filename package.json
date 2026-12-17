@@ -1,6 +1,6 @@
 {
   "name": "open-canvas",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "description": "A local design canvas for AI coding agents. Preview HTML and SVG on save, compare UI variants and copy element references to chat.",
   "type": "module",
   "license": "MIT",

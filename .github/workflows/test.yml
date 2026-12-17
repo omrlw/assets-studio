@@ -7,17 +7,41 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.13.0
+          node-version: 26.13.1
       - run: npm test
+      - run: node --test .github/session-test.mjs
+      - name: Check Windows installer and window lifecycle
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          ./desktop/build.ps1
+          ./.github/desktop-smoke.ps1
+          ./.github/desktop-ui.ps1
       - name: Build and start the native portable app
         if: runner.os != 'Windows'
         run: |
           python3 desktop/build-portable.py "$(node -p 'process.platform + "-" + process.arch')"
           node --test .github/portable-smoke.mjs
+      - name: Check AppKit panel
+        if: runner.os == 'macOS'
+        run: node --test .github/native-ui.mjs
+      - name: Check GTK panel
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-gi gir1.2-gtk-3.0 xvfb xauth
+          xvfb-run -a node --test .github/native-ui.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: dist/OpenCanvas*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5

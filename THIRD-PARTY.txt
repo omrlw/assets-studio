@@ -139,3 +139,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Codex product logo (desktop/Codex.png)
+
+The Codex logo belongs to OpenAI and is used to identify the product.
+OpenAI brand guidelines and mark usage terms apply.
+https://openai.com/brand/

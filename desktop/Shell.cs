@@ -23,8 +23,11 @@ class Shell {
         using (var stream = assembly.GetManifestResourceStream("Window.xaml"))
             window = (Window)XamlReader.Load(stream);
         window.MaxHeight = SystemParameters.WorkArea.Height - 12;
-        using (var stream = assembly.GetManifestResourceStream("Welcome.png")) {
-            Get<Image>("Artwork").Source = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        Button("Minimize").Click += delegate { SystemCommands.MinimizeWindow(window); };
+        Button("Close").Click += delegate { window.Close(); };
+        using (var stream = assembly.GetManifestResourceStream("Canvas.ico")) {
+            var icon = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            Get<Image>("Artwork").Source = icon.Frames[icon.Frames.Count - 1];
         }
     }
 

@@ -4,7 +4,17 @@
 
 [Desktop releases](https://github.com/omrlw/open-canvas/releases/latest) · [Terminal](#terminal) · [Start from chat](#start-from-chat)
 
-The screenshots show the source checkout. In v2.4.1, the toolbar uses an earlier layout. The shortcuts C (Compare), S (Select) and V (Cursor) work in both. Open the same project folder in your agent and Open Canvas.
+## Desktop 2.5.0 · release candidate
+
+Open the same folder in Open Canvas and your agent. **Live** means the local server is ready. Choose **Open canvas** to launch your browser or **Copy link** for an embedded browser. **Pause** stops the server. **Resume** starts it again and can change the link. Reopen the canvas if a tab still shows the last preview.
+
+Closing the project window keeps your session available. Open the app again to restore it, or use the system controls below. Choose **Quit Open Canvas** before updating or removing the app.
+
+- **Windows** — Click the tray icon to restore the window. Right-click for controls. The **…** menu also lets you change folders, close the project or quit.
+- **macOS** — Click the menu bar icon to show the window. Right-click or Control-click for controls. Use ⌘Q to quit.
+- **Linux** — With Python 3, PyGObject and GTK 3, the panel uses Ayatana AppIndicator when installed, or the GTK tray where supported. Some panels open the menu on click. Choose **Show Open Canvas** there. Without an indicator, the window minimizes to the taskbar. Zenity and KDialog offer basic session controls on systems without GTK bindings.
+
+The downloads below still point to the published 2.4.1 release, where closing the window stops the server.
 
 ## Windows
 

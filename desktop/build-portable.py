@@ -58,7 +58,11 @@ def build(target):
     binary = "MacOS/" if mac else ""
     entry = binary + ("OpenCanvas" if mac else "open-canvas")
     files = {app + name: (ROOT / name).read_bytes() for name in PACKAGE["files"] + ["package.json", "LICENSE"]}
-    files[app + "desktop/portable.js"] = (ROOT / "desktop/portable.js").read_bytes()
+    for name in ("portable.js", "session.js", "mac.js" if mac else "linux.py"):
+        files[app + "desktop/" + name] = (ROOT / "desktop" / name).read_bytes()
+    ico = (ROOT / "desktop/Canvas.ico").read_bytes()
+    size, offset = struct.unpack_from("<II", ico, 14 + (int.from_bytes(ico[4:6], "little") - 1) * 16)
+    files[app + "desktop/Canvas.png"] = ico[offset:offset + size]
     files[app + "NODE-LICENSE.txt"] = license_text
     files[binary + "node"] = node
     viewer = "../Resources" if mac else "app"
