@@ -27,15 +27,15 @@
 Choose one option. Open the **same project folder** in Open Canvas and your agent.
 
 **1 · Download the app**<br>
-[Windows x64](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvasSetup.exe) · [macOS Apple silicon](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvas-macos-arm64.zip) · [macOS Intel](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvas-macos-x64.zip) · [Linux x64](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvas-linux-x64.tar.gz) · [Linux ARM64](https://github.com/omrlw/open-canvas/releases/download/v2.4.1/OpenCanvas-linux-arm64.tar.gz)
+[Windows x64](https://github.com/omrlw/open-canvas/releases/download/v2.5.0/OpenCanvasSetup.exe) · [macOS Apple silicon](https://github.com/omrlw/open-canvas/releases/download/v2.5.0/OpenCanvas-macos-arm64.zip) · [macOS Intel](https://github.com/omrlw/open-canvas/releases/download/v2.5.0/OpenCanvas-macos-x64.zip) · [Linux x64](https://github.com/omrlw/open-canvas/releases/download/v2.5.0/OpenCanvas-linux-x64.tar.gz) · [Linux ARM64](https://github.com/omrlw/open-canvas/releases/download/v2.5.0/OpenCanvas-linux-arm64.tar.gz)
 
-Choose your folder in the app. Node.js is included. See [desktop 2.5.0 background controls](docs/setup.md) for the release candidate. [Version 2.4.1](docs/setup.md) has an earlier toolbar than the demo.
+Choose your folder in the app. Node.js is included. Close the window to keep working in the background. [Desktop controls](docs/setup.md)
 
 **2 · Run in a terminal**<br>
 With Node.js 22.13+, npm and Git, run this in your project and leave it running.
 
 ```sh
-npx --yes github:omrlw/open-canvas#v2.4.1
+npx --yes github:omrlw/open-canvas#v2.5.0
 ```
 
 **3 · Ask your AI agent**<br>
@@ -44,7 +44,7 @@ With the same prerequisites and terminal access, paste this in chat.
 ```text
 If Open Canvas isn't running here,
 run this in the background.
-npx --yes github:omrlw/open-canvas#v2.4.1
+npx --yes github:omrlw/open-canvas#v2.5.0
 Share the local URL.
 
 Design three distinct Lima weather cards

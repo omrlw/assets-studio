@@ -65,13 +65,14 @@ function run(argv) {
   function action(fn) { return { types: ['void', ['id']], implementation: function (sender) { fn(sender); } }; }
   ObjC.registerSubclass({
     name: 'CanvasController', superclass: 'NSObject',
-    protocols: ['NSWindowDelegate', 'NSApplicationDelegate'],
     methods: {
       'windowShouldClose:': { types: ['bool', ['id']], implementation: hide },
       'applicationShouldHandleReopen:hasVisibleWindows:': {
         types: ['bool', ['id', 'bool']], implementation: function () { restore(); return true; }
       },
-      'receive:': action(receive),
+      'receive:': action(function () {
+        try { receive(); } catch (error) { console.log(error.message); app.terminate(null); }
+      }),
       'restore:': action(restore),
       'closeCanvas:': action(hide),
       'statusClick:': action(function () {

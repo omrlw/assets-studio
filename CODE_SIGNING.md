@@ -1,6 +1,6 @@
 # Code signing policy
 
-**Open Canvas 2.4.1 is unsigned.** We are preparing to apply to SignPath Foundation for Windows code signing. The following attribution applies only to future releases explicitly marked as signed.
+**Open Canvas 2.5.0 is unsigned.** We are preparing to apply to SignPath Foundation for Windows code signing. The following attribution applies only to future releases explicitly marked as signed.
 
 Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
