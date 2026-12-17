@@ -15,10 +15,7 @@ test('native panel opens, copies, hides, restores, pauses and resumes', {timeout
   t.after(() => rm(root, {recursive: true, force: true}));
   const source = await readFile('desktop/' + file, 'utf8');
   const script = join(root, file);
-  await writeFile(script, mac ? source.replace('  const app =', '  console.log("Initializing AppKit"); const app =')
-    .replace('  app.run;', '  console.log("Starting AppKit"); app.run;')
-    .replace('    const data = input.availableData;', '    console.log("Reading pipe"); const data = input.availableData;')
-    .replace("if (line === 'show')", `
+  await writeFile(script, mac ? source.replace("if (line === 'show')", `
       if (line === 'exercise') {
         copyButton.performClick(null);
         if (ObjC.unwrap($.NSPasteboard.generalPasteboard.stringForType($.NSPasteboardTypeString)) !== link) throw Error('copy');

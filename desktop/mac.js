@@ -40,9 +40,10 @@ function run(argv) {
     return false;
   }
   function receive() {
-    const data = input.availableData;
-    if (!data.length) { app.terminate(null); return; }
-    pending += ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding));
+    // JXA can expose NSData.length as a truthy proxy even for an empty read.
+    const chunk = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(input.availableData, $.NSUTF8StringEncoding));
+    if (!chunk) { app.terminate(null); return; }
+    pending += chunk;
     const lines = pending.split('\n');
     pending = lines.pop();
     lines.forEach(function (line) {
